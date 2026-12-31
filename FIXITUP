@@ -1,0 +1,4328 @@
+--// ==========================================
+--// QUANTUM HUB v5.0 — PART 1 OF 2
+--// ==========================================
+
+--// Prevent duplicate instances on re-execute
+local env = (typeof(getgenv) == "function" and getgenv()) or _G
+if env.QuantumHub_V5_Cleanup then
+    pcall(env.QuantumHub_V5_Cleanup)
+end
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local Stats = game:GetService("Stats")
+local GuiService = game:GetService("GuiService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local vehiclesFolder = Workspace:WaitForChild("Vehicles")
+local startClock = os.clock()
+
+local CONFIG_FILE = "QuantumHub_FixItUp_v5.json"
+local VISITED_FILE = "QuantumHub_VisitedServers.json"
+--// Put your raw script URL here so Auto Execute works for everyone out of the box
+local DEFAULT_LOADER_URL = "https://raw.githubusercontent.com/hunxwho/QuantumHub/main/FixItUp_v5.lua"
+
+--// Default Config
+local DefaultConfig = {
+    AcceptedRate = 3,
+    PlayerESP = true,
+    VehicleESP = true,
+    EspDistance = true,
+    JunkyardOnly = true,
+    RareAlerts = true,
+    ToastPopups = true,
+    AutoTpBest = false,
+    TpWithCar = true,
+    AntiAFK = true,
+    Fullbright = false,
+    FpsBoost = false,
+    NoClip = false,
+    CameraFOV = 70,
+    WalkSpeed = 16,
+    RedAlertSound = 9118805558,
+    ThemeName = "Obsidian Purple",
+    GlassAlpha = 0.12,
+    UIScale = 1.0,
+    CompactSidebar = false,
+    BgMode = "Full", -- Full | Orbs | Off
+    KeyToggleUI = "Insert",
+    KeyUnload = "Delete",
+    KeyNoClip = "N",
+    KeyBestRare = "B",
+    -- Auto Rarest Farm Config
+    AutoRarest = true,
+    AutoServerHop = true,
+    AutoExecute = false,
+    AutoFarmRunning = false,
+    FavoriteCars = {},
+    FavoriteCommands = {},
+    SavedWaypoint = nil,
+}
+
+local function deepCopy(val)
+    if type(val) ~= "table" then return val end
+    local copy = {}
+    for k, v in pairs(val) do
+        copy[k] = deepCopy(v)
+    end
+    return copy
+end
+
+local Config = deepCopy(DefaultConfig)
+
+--// Snapshot Original Lighting
+local OrigLighting = {
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    FogEnd = Lighting.FogEnd,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+}
+
+--// 16 Professional Themes
+local ThemePresets = {
+    ["Obsidian Purple"] = { Bg = Color3.fromRGB(10,8,18), Sidebar = Color3.fromRGB(14,11,26), Card = Color3.fromRGB(18,15,34), CardHover = Color3.fromRGB(28,22,52), InputBg = Color3.fromRGB(13,11,25), Stroke = Color3.fromRGB(48,36,78), Accent = Color3.fromRGB(168,85,247), AccentDark = Color3.fromRGB(124,58,237), AccentGlow = Color3.fromRGB(192,132,252) },
+    ["Royal Amethyst"]  = { Bg = Color3.fromRGB(12,8,22), Sidebar = Color3.fromRGB(18,12,32), Card = Color3.fromRGB(24,16,42), CardHover = Color3.fromRGB(36,24,62), InputBg = Color3.fromRGB(16,11,28), Stroke = Color3.fromRGB(64,42,102), Accent = Color3.fromRGB(192,100,255), AccentDark = Color3.fromRGB(138,43,226), AccentGlow = Color3.fromRGB(216,180,254) },
+    ["Midnight Violet"] = { Bg = Color3.fromRGB(8,10,20), Sidebar = Color3.fromRGB(12,15,28), Card = Color3.fromRGB(16,20,38), CardHover = Color3.fromRGB(24,30,56), InputBg = Color3.fromRGB(11,14,26), Stroke = Color3.fromRGB(42,50,88), Accent = Color3.fromRGB(129,140,248), AccentDark = Color3.fromRGB(79,70,229), AccentGlow = Color3.fromRGB(165,180,252) },
+    ["Neon Orchid"]     = { Bg = Color3.fromRGB(15,8,20), Sidebar = Color3.fromRGB(22,12,30), Card = Color3.fromRGB(28,16,38), CardHover = Color3.fromRGB(42,24,56), InputBg = Color3.fromRGB(18,10,25), Stroke = Color3.fromRGB(74,38,94), Accent = Color3.fromRGB(232,121,249), AccentDark = Color3.fromRGB(192,38,211), AccentGlow = Color3.fromRGB(240,171,252) },
+    ["Abyssal Indigo"]  = { Bg = Color3.fromRGB(7,9,18),  Sidebar = Color3.fromRGB(10,13,26), Card = Color3.fromRGB(14,18,36), CardHover = Color3.fromRGB(22,28,54), InputBg = Color3.fromRGB(9,12,24),  Stroke = Color3.fromRGB(36,46,84), Accent = Color3.fromRGB(99,102,241), AccentDark = Color3.fromRGB(67,56,202), AccentGlow = Color3.fromRGB(129,140,248) },
+    ["Cyber Crimson"]   = { Bg = Color3.fromRGB(14,9,15), Sidebar = Color3.fromRGB(20,12,22), Card = Color3.fromRGB(26,16,28), CardHover = Color3.fromRGB(38,22,42), InputBg = Color3.fromRGB(18,11,20), Stroke = Color3.fromRGB(72,34,52), Accent = Color3.fromRGB(244,63,94), AccentDark = Color3.fromRGB(190,18,60), AccentGlow = Color3.fromRGB(251,113,133) },
+    ["Velvet Rose"]     = { Bg = Color3.fromRGB(16,9,14), Sidebar = Color3.fromRGB(24,13,20), Card = Color3.fromRGB(32,17,26), CardHover = Color3.fromRGB(46,24,38), InputBg = Color3.fromRGB(20,11,17), Stroke = Color3.fromRGB(82,36,58), Accent = Color3.fromRGB(244,114,182), AccentDark = Color3.fromRGB(219,39,119), AccentGlow = Color3.fromRGB(249,168,212) },
+    ["Emerald Matrix"]  = { Bg = Color3.fromRGB(8,15,14), Sidebar = Color3.fromRGB(11,21,20), Card = Color3.fromRGB(15,28,26), CardHover = Color3.fromRGB(22,40,38), InputBg = Color3.fromRGB(10,19,18), Stroke = Color3.fromRGB(32,68,60), Accent = Color3.fromRGB(16,185,129), AccentDark = Color3.fromRGB(5,150,105), AccentGlow = Color3.fromRGB(52,211,153) },
+    ["Quantum Cyan"]    = { Bg = Color3.fromRGB(8,13,19), Sidebar = Color3.fromRGB(12,19,28), Card = Color3.fromRGB(16,25,36), CardHover = Color3.fromRGB(24,36,52), InputBg = Color3.fromRGB(10,16,24), Stroke = Color3.fromRGB(34,58,82), Accent = Color3.fromRGB(6,182,212), AccentDark = Color3.fromRGB(8,145,178), AccentGlow = Color3.fromRGB(34,211,238) },
+    ["Deep Ocean"]      = { Bg = Color3.fromRGB(7,12,20), Sidebar = Color3.fromRGB(10,18,30), Card = Color3.fromRGB(14,24,40), CardHover = Color3.fromRGB(20,34,56), InputBg = Color3.fromRGB(9,16,26),  Stroke = Color3.fromRGB(32,54,88), Accent = Color3.fromRGB(59,130,246), AccentDark = Color3.fromRGB(37,99,235), AccentGlow = Color3.fromRGB(96,165,250) },
+    ["Phantom Gold"]    = { Bg = Color3.fromRGB(14,12,9), Sidebar = Color3.fromRGB(21,18,13), Card = Color3.fromRGB(28,24,18), CardHover = Color3.fromRGB(40,34,24), InputBg = Color3.fromRGB(18,15,11), Stroke = Color3.fromRGB(74,60,34), Accent = Color3.fromRGB(245,158,11), AccentDark = Color3.fromRGB(217,119,6), AccentGlow = Color3.fromRGB(251,191,36) },
+    ["Solar Flare"]     = { Bg = Color3.fromRGB(16,10,9), Sidebar = Color3.fromRGB(24,14,12), Card = Color3.fromRGB(32,19,16), CardHover = Color3.fromRGB(46,28,22), InputBg = Color3.fromRGB(20,12,10), Stroke = Color3.fromRGB(82,42,32), Accent = Color3.fromRGB(249,115,22), AccentDark = Color3.fromRGB(234,88,12), AccentGlow = Color3.fromRGB(251,146,60) },
+    ["Toxic Lime"]      = { Bg = Color3.fromRGB(10,15,9), Sidebar = Color3.fromRGB(14,22,12), Card = Color3.fromRGB(19,30,16), CardHover = Color3.fromRGB(28,44,24), InputBg = Color3.fromRGB(12,18,10), Stroke = Color3.fromRGB(44,74,36), Accent = Color3.fromRGB(132,204,22), AccentDark = Color3.fromRGB(101,163,13), AccentGlow = Color3.fromRGB(163,230,53) },
+    ["Sakura Dusk"]     = { Bg = Color3.fromRGB(15,11,16), Sidebar = Color3.fromRGB(22,16,24), Card = Color3.fromRGB(30,22,32), CardHover = Color3.fromRGB(42,30,46), InputBg = Color3.fromRGB(18,13,20), Stroke = Color3.fromRGB(72,48,78), Accent = Color3.fromRGB(251,113,133), AccentDark = Color3.fromRGB(225,29,72), AccentGlow = Color3.fromRGB(253,164,175) },
+    ["Arctic Slate"]    = { Bg = Color3.fromRGB(11,14,19), Sidebar = Color3.fromRGB(16,21,28), Card = Color3.fromRGB(22,28,38), CardHover = Color3.fromRGB(32,40,54), InputBg = Color3.fromRGB(14,18,24), Stroke = Color3.fromRGB(52,64,84), Accent = Color3.fromRGB(148,163,184), AccentDark = Color3.fromRGB(100,116,139), AccentGlow = Color3.fromRGB(203,213,225) },
+    ["Void Ember"]      = { Bg = Color3.fromRGB(12,10,12), Sidebar = Color3.fromRGB(18,14,18), Card = Color3.fromRGB(24,18,24), CardHover = Color3.fromRGB(36,26,36), InputBg = Color3.fromRGB(15,12,15), Stroke = Color3.fromRGB(68,40,52), Accent = Color3.fromRGB(239,68,68), AccentDark = Color3.fromRGB(185,28,28), AccentGlow = Color3.fromRGB(248,113,113) },
+}
+local ThemeOrder = {
+    "Obsidian Purple", "Royal Amethyst", "Midnight Violet", "Neon Orchid",
+    "Abyssal Indigo", "Cyber Crimson", "Velvet Rose", "Emerald Matrix",
+    "Quantum Cyan", "Deep Ocean", "Phantom Gold", "Solar Flare",
+    "Toxic Lime", "Sakura Dusk", "Arctic Slate", "Void Ember",
+}
+
+local Theme = {
+    Bg          = ThemePresets["Obsidian Purple"].Bg,
+    Sidebar     = ThemePresets["Obsidian Purple"].Sidebar,
+    Card        = ThemePresets["Obsidian Purple"].Card,
+    CardHover   = ThemePresets["Obsidian Purple"].CardHover,
+    InputBg     = ThemePresets["Obsidian Purple"].InputBg,
+    Stroke      = ThemePresets["Obsidian Purple"].Stroke,
+    Accent      = ThemePresets["Obsidian Purple"].Accent,
+    AccentDark  = ThemePresets["Obsidian Purple"].AccentDark,
+    AccentGlow  = ThemePresets["Obsidian Purple"].AccentGlow,
+    Green       = Color3.fromRGB(34, 197, 94),
+    GreenDark   = Color3.fromRGB(20, 88, 48),
+    GreenBg     = Color3.fromRGB(13, 36, 26),
+    Danger      = Color3.fromRGB(244, 63, 94),
+    DangerDark  = Color3.fromRGB(185, 28, 28),
+    Warning     = Color3.fromRGB(250, 204, 21),
+    TextPrimary = Color3.fromRGB(244, 242, 255),
+    TextMuted   = Color3.fromRGB(148, 138, 182),
+    ToggleOff   = Color3.fromRGB(44, 36, 68),
+}
+
+--// Runtime State & Shared Tables
+local State = {
+    running = true,
+    menuOpen = true,
+    menuAnimGen = 0,
+    activeTab = "HOME",
+    carFilter = "ALL", -- ALL | RARE | FAV | RECENT
+    activityFilter = "ALL", -- ALL | RARE | SUCCESS | INFO | ERROR
+    selectedLoc = "Junkyard",
+    hopping = false,
+    autoTpBusy = false,
+    lastAutoTpTime = 0,
+    rebindingKey = nil,
+    rebuildPending = false,
+    fps = 60,
+    fpsHistory = {60,60,60,60,60,60,60,60,60,60,60,60},
+    unreadCount = 0,
+    raresDiscoveredCount = 0,
+    teleportsUsedCount = 0,
+    connections = {},
+    vehicleConns = {},
+    playerConns = {},
+    playerEspGen = {},
+    activeBeams = {},
+    disabledPostEffects = {},
+    themeBindings = {},
+    glassBindings = {},
+    toggleUpdaters = {},
+    activityLog = {},
+    recentFeatures = {},
+    recentCars = {},
+    discoveredRares = {},
+    searchHistory = {},
+    compareSlotA = nil,
+    compareSlotB = nil,
+    activeToasts = {},
+    noClipParts = {},
+    origCollide = setmetatable({}, { __mode = "k" }),
+    notifiedVehicles = setmetatable({}, { __mode = "k" }),
+    carCache = setmetatable({}, { __mode = "k" }),
+    farm = {
+        active = false,
+        gen = 0,
+        targetCar = "None",
+        targetRarity = "--",
+        serverStatus = "Ready",
+        status = "Stopped",
+        purchases = 0,
+        hopCandidates = {},
+        hopIndex = 0,
+        skippedCars = setmetatable({}, { __mode = "k" }),
+    },
+}
+local UI = {
+    controlSync = {},
+}
+local Farm = {}
+
+local locations = {
+    ["Junkyard"]   = Vector3.new(-1830, 37, -629),
+    ["Sell/Auc"]   = Vector3.new(-2114, 37, -2121),
+    ["Auto Parts"] = Vector3.new(-1396, 39, -1365),
+    ["Repair"]     = Vector3.new(-1018, 39, -423),
+    ["Garage"]     = Vector3.new(-1914.75, 4.28, -562.92),
+    ["Bank"]       = Vector3.new(-1455.0, 5.5, -750.5),
+    ["Dyno/Tune"]  = Vector3.new(573, 38, -1203),
+}
+local orderedLocs = { "Junkyard", "Sell/Auc", "Auto Parts", "Repair", "Garage", "Bank", "Dyno/Tune" }
+
+--// Full Fix It Up Vehicle Database
+local CAR_DB = {
+    ["amster javali"] = { real = "AMC Javelin", cat = "Junkyard", drive = "RWD", spawn = "1.2%", profit = "1.5x" },
+    ["avyra f8"] = { real = "Audi R8", cat = "Auction", drive = "AWD", speed = "428 km/h", price = "€3.10M", spawn = "N/A (Was 0.2%)", profit = "1.2x" },
+    ["avyra f8 performance"] = { real = "Audi R8 (2020)", cat = "Auction", drive = "AWD", speed = "330 km/h", price = "€3.50M", spawn = "N/A (Was 0.3%)", profit = "1.2x" },
+    ["avyra rf3"] = { real = "Audi RS3", cat = "Junkyard", drive = "AWD", speed = "250 km/h", price = "€262.00K", spawn = "0.6%", profit = "1.2x" },
+    ["avyra rf3 sedan"] = { real = "Audi RS3 Sedan", cat = "Junkyard", drive = "AWD", speed = "280 km/h", price = "€249.00K", spawn = "0.3%", profit = "1.2x" },
+    ["avyra rf6"] = { real = "Audi RS6", cat = "Robux", drive = "AWD", speed = "425 km/h", price = "€1.30M", profit = "1.5x" },
+    ["avyra rf6 c6"] = { real = "Audi RS6 C6", cat = "Event", drive = "AWD", speed = "250 km/h", price = "€670.00K", profit = "1.2x" },
+    ["avyra tt"] = { real = "Audi TT", cat = "Junkyard", drive = "AWD", spawn = "6%", profit = "1.35x" },
+    ["avyra v3 8p td"] = { real = "Audi A3 8P", cat = "Junkyard", drive = "FWD", spawn = "22%", profit = "1.45x" },
+    ["avyra v4"] = { real = "Audi A4", cat = "Junkyard", drive = "AWD", speed = "179 km/h", price = "€502.00K", spawn = "15%", profit = "1.3x" },
+    ["avyra v5"] = { real = "Audi A5", cat = "Junkyard", drive = "AWD", speed = "249 km/h", price = "€447.00K", spawn = "N/A (Was 1%)", profit = "1.2x" },
+    ["avyra v7"] = { real = "Audi A7", cat = "Junkyard", drive = "AWD", speed = "249 km/h", price = "€1.30M", spawn = "N/A (Was 0.1%)", profit = "1.2x" },
+    ["avyra v8"] = { real = "Audi A8", cat = "Junkyard", drive = "AWD", speed = "250 km/h", price = "€280.00K", spawn = "0.4%", profit = "1.3x" },
+    ["banana car"] = { real = "Banana Car", cat = "Other", drive = "AWD", speed = "420+ km/h", profit = "N/A" },
+    ["bravik noturno"] = { real = "Buick Regal GNX", cat = "Junkyard", drive = "RWD", price = "€235.00K", spawn = "0.25%", profit = "1.22x" },
+    ["chule camarao"] = { real = "Chevrolet Camaro", cat = "Junkyard", drive = "RWD", speed = "270 km/h", price = "€152.67K", spawn = "1%", profit = "1.2x" },
+    ["chule camarao 1979 sport"] = { real = "Chevy Camaro SS 1979", cat = "Other", drive = "RWD", spawn = "3%", profit = "N/A" },
+    ["chule camarao iron-f 1990"] = { real = "Chevy Camaro IROC-Z", cat = "Other", drive = "RWD", spawn = "6%", profit = "N/A" },
+    ["chule curgete c2"] = { real = "Chevy Corvette C2", cat = "Auction", drive = "RWD", price = "€2.20M", spawn = "0.05%", profit = "1.08x" },
+    ["chule curgette"] = { real = "Chevrolet Corvette C6", cat = "Junkyard", drive = "RWD", speed = "270 km/h", price = "€255.00K", spawn = "0.1%", profit = "1.2x" },
+    ["chule curgette c7"] = { real = "Chevrolet Corvette C7", cat = "Auction", drive = "RWD", speed = "295 km/h", price = "€18.60M", spawn = "0.05%", profit = "1.2x" },
+    ["chule el caminho ss 454"] = { real = "Chevrolet SS", cat = "Auction", drive = "RWD", price = "€478.00K", spawn = "0.44%", profit = "1.3x" },
+    ["chule imperio ss"] = { real = "Chevrolet Impala SS", cat = "Junkyard", drive = "RWD", spawn = "6%", profit = "1.35x" },
+    ["darsa trilho"] = { real = "Dacia Sandero Stepway", cat = "Junkyard", drive = "FWD", spawn = "18%", profit = "1.4x" },
+    ["dogo carrega"] = { real = "Dodge Charger", cat = "Junkyard", drive = "RWD", price = "€510.00K", spawn = "0.02%", profit = "1.3x" },
+    ["dogo carrega fep hellgato"] = { real = "Dodge Charger SRT Hellcat", cat = "Junkyard", drive = "RWD", price = "€2.10M", spawn = "0.05%", profit = "1.5x" },
+    ["dogo carrega nightona"] = { real = "1969 Dodge Charger Daytona", cat = "Auction", drive = "RWD", price = "€880.00K", spawn = "0.5%", profit = "1.3x" },
+    ["dogo desafio"] = { real = "Dodge Challenger", cat = "Junkyard", drive = "RWD", speed = "414 km/h", price = "€23.40M", spawn = "N/A (Was 0.05%)", profit = "1.2x" },
+    ["dogo desafio rt 70"] = { real = "1970 Dodge Challenger RT", cat = "Junkyard", drive = "RWD", spawn = "1.6%", profit = "1.30x" },
+    ["dogo vip sup"] = { real = "Dodge Viper SRT", cat = "Gold", drive = "RWD", price = "€2.70M", profit = "1.1x" },
+    ["fia-te 10026p"] = { real = "Fiat 126", cat = "Junkyard", drive = "RWD", price = "€63.50K", spawn = "0.2%", profit = "1.7x" },
+    ["fia-te 131"] = { real = "Fiat 131", cat = "Junkyard", drive = "RWD", spawn = "1.2%", profit = "1.3x" },
+    ["fia-te alberto 300"] = { real = "Fiat Abarth 500", cat = "Junkyard", drive = "RWD", speed = "214 km/h", price = "€53.7K", spawn = "3%", profit = "1.3x" },
+    ["fia-te double"] = { real = "Fiat Multipla", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€1.20M", spawn = "N/A (Was 0.05%)", profit = "5x" },
+    ["fia-te estilo 20t"] = { real = "Fiat Stilo", cat = "Junkyard", drive = "FWD", spawn = "12%", profit = "1.4x" },
+    ["fia-te ponto"] = { real = "Fiat Punto", cat = "Junkyard", drive = "FWD", speed = "179 km/h", spawn = "50%", profit = "1.5x" },
+    ["fia-te umdois"] = { real = "Fiat Uno", cat = "Gold", drive = "FWD", speed = "183 km/h", price = "€310.00K", profit = "1.1x" },
+    ["fia-te x1-9"] = { real = "Fiat X1/9", cat = "Junkyard", drive = "RWD", spawn = "10%", profit = "1.4x" },
+    ["fotos exigente cura"] = { real = "Lotus Exige Scura", cat = "Junkyard", drive = "RWD", spawn = "2%", profit = "1.3x" },
+    ["four focado"] = { real = "Ford Focus RS", cat = "Junkyard", drive = "AWD", spawn = "8%", profit = "1.3x" },
+    ["four jf"] = { real = "Ford GT", cat = "Auction", drive = "RWD", price = "€7.80M", spawn = "0.02%", profit = "1.1x" },
+    ["four mustank 70s"] = { real = "Ford Mustang [1970's]", cat = "Auction", drive = "RWD", speed = "300 km/h", price = "€5.90M", spawn = "N/A (Was 0.3%)", profit = "1.4x" },
+    ["four mustank hoonicorn"] = { real = "Hoonigan Ford Mustang", cat = "Auction", drive = "AWD", price = "€15.50M", spawn = "0.02%", profit = "1.08x" },
+    ["four mustank relby sp500"] = { real = "Ford Mustang Shelby GT500", cat = "Junkyard", drive = "RWD", price = "€240.00K", spawn = "0.2%", profit = "1.3x" },
+    ["four party"] = { real = "Ford Fiesta", cat = "Junkyard", drive = "RWD", spawn = "6%", profit = "1.3x" },
+    ["four que"] = { real = "Ford Ka", cat = "Junkyard", drive = "FWD", spawn = "45%", profit = "1.65x" },
+    ["four r200"] = { real = "Ford RS200", cat = "Auction", drive = "AWD", price = "€1.40M", spawn = "0.1%", profit = "1.65x" },
+    ["four raptorix 6x6"] = { real = "Ford Hennessey VelociRaptor 6x6", cat = "Auction", drive = "AWD", price = "€3.60M", spawn = "0.1%", profit = "1.6x" },
+    ["four rex"] = { real = "Ford Raptor", cat = "Junkyard", drive = "AWD", speed = "179 km/h", price = "€133.1K", spawn = "1%", profit = "1.3x" },
+    ["four traffic"] = { real = "Ford Transit", cat = "Junkyard", drive = "FWD", speed = "159 km/h", price = "€398.00K", spawn = "N/A (Was 6%)", profit = "1.3x" },
+    ["four transito mk.6"] = { real = "Ford Transit", cat = "Junkyard", drive = "RWD", spawn = "18%", profit = "1.4x" },
+    ["ganley continente fp"] = { real = "Bentley Continental GT", cat = "Junkyard", drive = "AWD", price = "€101.00K", spawn = "3%", profit = "1.3x" },
+    ["garron vendaval"] = { real = "GMC Syclone", cat = "Junkyard", drive = "AWD", spawn = "1.5%", profit = "1.23x" },
+    ["hay semente"] = { real = "Kia Creed", cat = "Junkyard", drive = "FWD", spawn = "22%", profit = "1.45x" },
+    ["hennor peçonha f5"] = { real = "Hennessey Venom F5", cat = "Gold", drive = "RWD", price = "€41.30M", profit = "1.12x" },
+    ["holde civico si"] = { real = "Honda Civic SI", cat = "Junkyard", drive = "FWD", spawn = "8%", profit = "1.4x" },
+    ["holde ciwiq"] = { real = "Honda Civic", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€746.00K", spawn = "N/A (Was 11%)", profit = "1.5x" },
+    ["holde ciwiq pyte f ek"] = { real = "Honda Civic Type R EK9", cat = "Junkyard", drive = "FWD", spawn = "7%", profit = "1.3x" },
+    ["holde feat"] = { real = "Honda Beat", cat = "Other", drive = "RWD", spawn = "16%", profit = "N/A" },
+    ["holde inteiro"] = { real = "Honda Integra", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€326.00K", spawn = "N/A (Was 7%)", profit = "1.5x" },
+    ["holde nisx"] = { real = "Honda NSX", cat = "Auction", drive = "RWD", price = "€21.10M", spawn = "0.04%", profit = "1.3x" },
+    ["holde proluiz"] = { real = "Honda Prelude", cat = "Junkyard", drive = "FWD", price = "€94.17K", spawn = "0.8%", profit = "1.3x" },
+    ["holde s2k"] = { real = "Honda S2000", cat = "Auction", drive = "RWD", speed = "559 km/h", price = "€10.30M", spawn = "N/A (Was 0.1%)", profit = "1.3x" },
+    ["holde tiperar"] = { real = "Honda Civic TypeR", cat = "Junkyard", drive = "FWD", speed = "270 km/h", price = "€166.00K", spawn = "0.5%", profit = "1.25x" },
+    ["holde urbis"] = { real = "Honda City", cat = "Junkyard", drive = "FWD", spawn = "20%", profit = "1.4x" },
+    ["hyonda i20n"] = { real = "Hyundai i20", cat = "Junkyard", drive = "FWD", spawn = "7%", profit = "1.35x" },
+    ["jipao pistola"] = { real = "Jeep Trackhawk", cat = "Gold", drive = "AWD", price = "€2.10M", profit = "1.1x" },
+    ["kart"] = { real = "Go-Kart", cat = "Auction", drive = "RWD", price = "€29.80M", spawn = "0.01%", profit = "1.7x" },
+    ["lambemos golhoes"] = { real = "Lamborghini Gallardo LP 570-4", cat = "Auction", drive = "AWD", price = "€16.50M", spawn = "0.03%", profit = "1.3x" },
+    ["lambemos iris"] = { real = "Lamborghini Urus", cat = "Junkyard", drive = "AWD", speed = "418 km/h", price = "€17.50M", spawn = "N/A (Was 0.02%)", profit = "1.5x" },
+    ["lambemos morcego rgb"] = { real = "Lamborghini Murcielago", cat = "Auction", drive = "AWD", price = "€800.00K", spawn = "0.5%", profit = "N/A" },
+    ["lanca 037"] = { real = "Lancia Rally 037", cat = "Auction", drive = "RWD", price = "€1.20M", spawn = "0.2%", profit = "1.65x" },
+    ["lanca deltina hf evo"] = { real = "Lancia Delta HF Integrale", cat = "Junkyard", drive = "AWD", spawn = "1.8%", profit = "1.32x" },
+    ["lanca status fr4"] = { real = "Lancia Stratos HF", cat = "Other", drive = "RWD", price = "€520.00K", spawn = "0.2%", profit = "N/A" },
+    ["lararry 88 pisca"] = { real = "Ferrari 488 Pista", cat = "Auction", drive = "RWD", speed = "269 km/h", price = "€4.60M", spawn = "0.1%", profit = "1.3x" },
+    ["lararry r40"] = { real = "Ferrari F40", cat = "Auction", drive = "RWD", price = "€20.30M", spawn = "0.03%", profit = "1.3x" },
+    ["lararry scintila"] = { real = "Ferrari F430", cat = "Auction", drive = "RWD", price = "€1.00M", spawn = "0.2%", profit = "1.14x" },
+    ["leskus fp 50"] = { real = "Lexus LC 500", cat = "Junkyard", drive = "RWD", price = "€269.00K", spawn = "0.05%", profit = "1.3x" },
+    ["leskus not200"] = { real = "Lexus IS200", cat = "Junkyard", drive = "RWD", speed = "219 km/h", price = "€380.00K", spawn = "N/A (Was 10%)", profit = "1.3x" },
+    ["leskus pala"] = { real = "Lexus LFA", cat = "Gold", drive = "RWD", price = "€4.30M", profit = "1.1x" },
+    ["leskus rfc"] = { real = "Lexus RC F", cat = "Auction", drive = "RWD", price = "€2.70M", spawn = "0.07%", profit = "1.3x" },
+    ["lester moniz db11"] = { real = "Aston Martin DB11", cat = "Junkyard", drive = "RWD", price = "€234.00K", spawn = "0.35%", profit = "1.22x" },
+    ["lester moniz vantage"] = { real = "Aston Martin Vantage", cat = "Auction", drive = "RWD", price = "€816.00K", spawn = "0.2%", profit = "1.16x" },
+    ["lion jf-s"] = { real = "Toyota GT86/Scion FRS", cat = "Junkyard", drive = "RWD", spawn = "7%", profit = "1.3x" },
+    ["lokswag arteao r"] = { real = "Volkswagen Arteon R", cat = "Junkyard", drive = "AWD", spawn = "3%", profit = "1.3x" },
+    ["lokswag brasiuiu"] = { real = "Volkswagen Brasília", cat = "Junkyard", drive = "RWD", speed = "149 km/h", price = "€89.33K", spawn = "0.3%", profit = "1.7x" },
+    ["lokswag cissoko f"] = { real = "Volkswagen Scirocco R", cat = "Junkyard", drive = "FWD", spawn = "4%", profit = "1.3x" },
+    ["lokswag golo"] = { real = "Volkswagen Golf", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€504.00K", spawn = "N/A (Was 30%)", profit = "1.5x" },
+    ["lokswag golo gt"] = { real = "Volkswagen Golf GTI", cat = "Junkyard", drive = "FWD", speed = "249 km/h", price = "€621.00K", spawn = "N/A (Was 2%)", profit = "1.2x" },
+    ["lokswag golo mk4"] = { real = "Volkswagen Golf Mk4", cat = "Junkyard", drive = "FWD", speed = "182 km/h", spawn = "15%", profit = "1.2x" },
+    ["lokswag golo mk5"] = { real = "Volkswagen Golf Mk5", cat = "Junkyard", drive = "FWD", speed = "199 km/h", spawn = "7%", profit = "1.2x" },
+    ["lokswag nype 1"] = { real = "Volkswagen Beetle", cat = "Junkyard", drive = "RWD", spawn = "20%", profit = "1.5x" },
+    ["lokswag passar"] = { real = "Volkswagen Passat B5", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€416.00K", spawn = "N/A (Was 20%)", profit = "1.3x" },
+    ["lokswag polar 6r"] = { real = "Volkswagen Polo Mk5 6R", cat = "Junkyard", drive = "FWD", spawn = "24%", profit = "1.45x" },
+    ["lokswag tourette"] = { real = "Volkswagen Touareg", cat = "Junkyard", drive = "AWD", spawn = "6%", profit = "1.4x" },
+    ["mamibac escalada efv"] = { real = "Cadillac Escalade ESV", cat = "Junkyard", drive = "RWD", price = "€260.00K", spawn = "0.5%", profit = "1.3x" },
+    ["mamibac fz5-b"] = { real = "Cadillac CT5-V Blackwing", cat = "Junkyard", drive = "RWD", spawn = "2%", profit = "1.3x" },
+    ["mandalorian jbc-12"] = { real = "DeLorean DMC-12", cat = "Auction", drive = "RWD", price = "€1.80M", spawn = "0.07%", profit = "1.3x" },
+    ["marseti 3500 granvia"] = { real = "Maserati 3500 GT", cat = "Auction", drive = "RWD", price = "€929.00K", spawn = "0.25%", profit = "1.18x" },
+    ["mata 787f"] = { real = "Mazda 787B", cat = "Auction", drive = "RWD", price = "€9.30M", spawn = "0.07%", profit = "1.3x" },
+    ["mata fx7"] = { real = "Mazda RX7", cat = "Robux", drive = "RWD", speed = "249 km/h", price = "€95.90M", profit = "1x" },
+    ["mata kosma 110"] = { real = "Mazda Cosmo Sport 110S", cat = "Gold", drive = "RWD", price = "€2.30M", profit = "1.22x" },
+    ["mata piada"] = { real = "Mazda Miata", cat = "Junkyard", drive = "RWD", price = "€1.10M", spawn = "0.01%", profit = "1.7x" },
+    ["mata savana fx7 iii"] = { real = "Mazda Savanna RX7 [FC3S]", cat = "Junkyard", drive = "RWD", spawn = "2.4%", profit = "1.32x" },
+    ["matsu elipz fzx"] = { real = "1995 Mitsubishi Eclipse", cat = "Junkyard", drive = "AWD", spawn = "12%", profit = "1.3x" },
+    ["matsu lanca"] = { real = "Mitsubishi Lancer Evo II", cat = "Junkyard", drive = "AWD", speed = "254 km/h", price = "€93.1K", spawn = "2%", profit = "1.3x" },
+    ["matsu lanca 4x4"] = { real = "Mitsubishi MRX09", cat = "Auction", drive = "AWD", price = "€4.90M", spawn = "0.05%", profit = "1.3x" },
+    ["matsu lanca evolucao"] = { real = "Mitsubishi Lancer Evo X", cat = "Junkyard", drive = "AWD", spawn = "4%", profit = "1.3x" },
+    ["mclumber 520"] = { real = "McLaren 720s", cat = "Auction", drive = "RWD", speed = "339 km/h", price = "€16.60M", spawn = "N/A (Was 0.1%)", profit = "1.2x" },
+    ["mclumber f1 jtf"] = { real = "McLaren P1 GTR", cat = "Auction", drive = "RWD", price = "€7.00M", spawn = "0.1%", profit = "1.1x" },
+    ["mclumber faisca"] = { real = "McLaren 570S", cat = "Auction", drive = "RWD", price = "€1.30M", spawn = "0.25%", profit = "1.14x" },
+    ["mclumber quecena gtf"] = { real = "McLaren Senna GTR", cat = "Auction", drive = "RWD", price = "€6.10M", spawn = "0.03%", profit = "N/A" },
+    ["merquis 190f evolucao ii"] = { real = "Mercedes-Benz 190E Evo II", cat = "Junkyard", drive = "RWD", spawn = "3%", profit = "1.3x" },
+    ["merquis 560 sec koenig"] = { real = "Mercedes 560SEC", cat = "Junkyard", drive = "RWD", price = "€270.00K", spawn = "0.15%", profit = "1.15x" },
+    ["merquis c203"] = { real = "Mercedes W203", cat = "Junkyard", drive = "RWD", speed = "189 km/h", spawn = "7%", profit = "1.25x" },
+    ["merquis celes 63"] = { real = "Mercedes-Benz CLS63", cat = "Auction", drive = "RWD", price = "€900.00K", spawn = "0.1%", profit = "1.2x" },
+    ["merquis f55"] = { real = "Mercedes E55 Wagon", cat = "Junkyard", drive = "RWD", price = "€145.83K", spawn = "0.3%", profit = "1.6x" },
+    ["merquis fjk gft"] = { real = "Mercedes-AMG CLK GTR", cat = "Auction", drive = "RWD", price = "€1.60M", spawn = "0.07%", profit = "N/A" },
+    ["merquis g wafer"] = { real = "Mercedes G Wagon", cat = "Event", drive = "AWD", speed = "330 km/h", price = "€247.50M", profit = "1.2x" },
+    ["merquis glf63"] = { real = "Mercedes CLS 63", cat = "Robux", drive = "AWD", price = "€1.30M", profit = "N/A" },
+    ["merquis jf"] = { real = "Mercedes AMG GT", cat = "Event", drive = "RWD", speed = "325 km/h", price = "€485.00K", profit = "1.2x" },
+    ["merquis maibac s650"] = { real = "Mercedes S650 Maybach", cat = "Junkyard", drive = "RWD", price = "€287.00K", spawn = "0.25%", profit = "1.18x" },
+    ["merquis slx"] = { real = "Mercedes SLS", cat = "Junkyard", drive = "RWD", speed = "300 km/h", price = "€306.00K", spawn = "0.05%", profit = "1.2x" },
+    ["merquis z73"] = { real = "Mercedes C63", cat = "Junkyard", drive = "RWD", speed = "219 km/h", price = "€473.00K", spawn = "N/A (Was 1%)", profit = "1.2x" },
+    ["merquis zla 45"] = { real = "Mercedes CLA 45 AMG", cat = "Auction", drive = "AWD", speed = "249 km/h", price = "€1.30M", spawn = "N/A (Was 2%)", profit = "1.2x" },
+    ["mine copa s"] = { real = "MINI Cooper S", cat = "Junkyard", drive = "FWD", speed = "170 km/h", price = "€209.00K", spawn = "0.05%", profit = "2x" },
+    ["missah 400x"] = { real = "Nissan 400z", cat = "Junkyard", drive = "RWD", spawn = "2%", profit = "1.3x" },
+    ["missah 750x"] = { real = "Nissan 350Z", cat = "Junkyard", drive = "RWD", speed = "179 km/h", price = "€1.10M", spawn = "N/A (Was 1%)", profit = "1.2x" },
+    ["missah dama z 432"] = { real = "Nissan Fairlady Z432", cat = "Junkyard", drive = "RWD", spawn = "1.3%", profit = "1.28x" },
+    ["missah groundline 2000 gt-r"] = { real = "Nissan Skyline 2000 GTR", cat = "Junkyard", drive = "RWD", price = "€237.00K", spawn = "0.3%", profit = "1.22x" },
+    ["missah groundline f32"] = { real = "Nissan GT-R Skyline R32", cat = "Auction", drive = "AWD", speed = "259 km/h", price = "€33.50M", spawn = "N/A (Was 0.1%)", profit = "1.2x" },
+    ["missah groundline f33"] = { real = "Nissan Skyline R33", cat = "Event", drive = "AWD", price = "€825.00K", profit = "1.25x" },
+    ["missah groundline f34"] = { real = "Nissan GT-R Skyline R34", cat = "Auction", drive = "AWD", speed = "279 km/h", price = "€47.00M", spawn = "N/A (Was 0.1%)", profit = "1.2x" },
+    ["missah jtf"] = { real = "Nissan GT-R R35", cat = "Auction", drive = "AWD", speed = "425 km/h", price = "€14.70M", spawn = "N/A (Was 0.1%)", profit = "1.3x" },
+    ["missah jtf lw"] = { real = "Nissan GT-R R35 Liberty Walk", cat = "Event", drive = "AWD", price = "€826.00K", profit = "N/A" },
+    ["missah senda"] = { real = "Nissan Sentra", cat = "Junkyard", drive = "FWD", spawn = "20%", profit = "1.45x" },
+    ["missah silva"] = { real = "Nissan Silvia", cat = "Junkyard", drive = "RWD", speed = "179 km/h", price = "€2.40M", spawn = "N/A (Was 10%)", profit = "1.2x" },
+    ["missah silva s15"] = { real = "Nissan Silvia S15", cat = "Auction", drive = "RWD", price = "€16.10M", spawn = "0.02%", profit = "1.3x" },
+    ["ontel astron"] = { real = "Opel Astra TCR", cat = "Junkyard", drive = "RWD", speed = "271 km/h", price = "€93.5K", spawn = "4%", profit = "1.5x" },
+    ["ontel costa"] = { real = "Opel Corsa B", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€765.00K", spawn = "N/A (Was 30%)", profit = "1.5x" },
+    ["ontel kadeto"] = { real = "Opel Kadett C", cat = "Junkyard", drive = "FWD", spawn = "24%", profit = "1.5x" },
+    ["ontel pontus neta"] = { real = "Opel Lotus Omega", cat = "Junkyard", drive = "RWD", spawn = "20%", profit = "1.3x" },
+    ["peujo 200e5"] = { real = "Peugeot 205", cat = "Junkyard", drive = "FWD", spawn = "25%", profit = "1.4x" },
+    ["peujo 200e6"] = { real = "Peugeot 206", cat = "Junkyard", drive = "FWD", speed = "149 km/h", spawn = "50%", profit = "1.5x" },
+    ["peujo 258 f5"] = { real = "Peugeot 208 R5", cat = "Junkyard", drive = "FWD", spawn = "13%", profit = "1.3x" },
+    ["peujo 400e6"] = { real = "Peugeot 406", cat = "Junkyard", drive = "RWD", speed = "209 km/h", spawn = "20%", profit = "1.3x" },
+    ["peujo fo6 hypercopa l1600"] = { real = "Peugeot 106 SuperCopa S1600", cat = "Other", drive = "FWD", spawn = "12%", profit = "N/A" },
+    ["porx 119 speed furioso"] = { real = "Porsche 911 Turbo S Mansory", cat = "Code", drive = "RWD", profit = "1.2x" },
+    ["porx bareira rf"] = { real = "Porsche 911 Carrera RSR", cat = "Junkyard", drive = "RWD", price = "€201.00K", spawn = "0.3%", profit = "1.5x" },
+    ["porx bruto brabo"] = { real = "Porsche 911 Brabus 900", cat = "Event", drive = "RWD", profit = "1.2x" },
+    ["porx corre jt"] = { real = "Porsche Carrera GT", cat = "Auction", drive = "RWD", price = "€4.30M", spawn = "0.1%", profit = "1.1x" },
+    ["porx jt2 rf"] = { real = "Porsche GT2 RS", cat = "Auction", drive = "RWD", speed = "340 km/h", price = "€45.30M", spawn = "N/A (Was 0.1%)", profit = "1.2x" },
+    ["porx jt3 rf"] = { real = "Porsche GT3 RS", cat = "Robux", drive = "RWD", speed = "390 km/h", price = "€184.30M", profit = "1.5x" },
+    ["porx jt3 rf rennvora"] = { real = "Porsche 911 GT3 RS Rennsport", cat = "Auction", drive = "RWD", spawn = "0.01%", profit = "1.3x" },
+    ["raguer f-svr"] = { real = "Jaguar F-Type", cat = "Junkyard", drive = "AWD", price = "€271.00K", spawn = "0.55%", profit = "1.55x" },
+    ["raguer xis 220"] = { real = "Jaguar XJ220", cat = "Auction", drive = "RWD", price = "€916.00K", spawn = "0.15%", profit = "1.15x" },
+    ["raguer xisr"] = { real = "Jaguar XFR", cat = "Junkyard", drive = "RWD", speed = "280 km/h", price = "€94.9K", spawn = "5%", profit = "1.3x" },
+    ["ratos rotos esporte"] = { real = "Range Rover Sport", cat = "Junkyard", drive = "AWD", speed = "214 km/h", price = "€262.00K", spawn = "0.5%", profit = "1.3x" },
+    ["renas 5 turbo"] = { real = "Renault 5 Turbo", cat = "Junkyard", drive = "RWD", spawn = "0.8%", profit = "1.28x" },
+    ["renas fio guilherme"] = { real = "Renault Clio Williams", cat = "Junkyard", drive = "FWD", spawn = "10%", profit = "1.2x" },
+    ["renas fio iii rf"] = { real = "Renault Clio III RS", cat = "Other", drive = "FWD", spawn = "25%", profit = "N/A" },
+    ["renas kapturado"] = { real = "Renault Captur", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€813.00K", spawn = "N/A (Was 30%)", profit = "1.3x" },
+    ["renas mugano"] = { real = "Renault Mégane", cat = "Junkyard", drive = "FWD", price = "€101.1K", spawn = "5%", profit = "1.3x" },
+    ["renas suino"] = { real = "Renault Twingo", cat = "Junkyard", drive = "FWD", spawn = "25%", profit = "1.3x" },
+    ["ruity shadow"] = { real = "Rolls-Royce Ghost", cat = "Auction", drive = "AWD", speed = "425 km/h", price = "€7.40M", spawn = "N/A (Was 0.1%)", profit = "1.3x" },
+    ["sabes muito"] = { real = "Saab 9-5 Wagon", cat = "Junkyard", drive = "FWD", speed = "229 km/h", spawn = "40%", profit = "1.2x" },
+    ["sacode oitava"] = { real = "Škoda Octavia", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€425.00K", spawn = "N/A (Was 20%)", profit = "1.3x" },
+    ["selvar sete"] = { real = "Saleen S7", cat = "Auction", drive = "RWD", speed = "286 km/h", price = "€2.80M", spawn = "0.05%", profit = "1.08x" },
+    ["siath brisa"] = { real = "Seat Ibiza MK2", cat = "Junkyard", drive = "FWD", spawn = "28%", profit = "1.5x" },
+    ["siath brisa copa"] = { real = "Seat Ibiza MK3 Cupra", cat = "Junkyard", drive = "FWD", spawn = "18%", profit = "1.42x" },
+    ["siath lion"] = { real = "Seat Leon", cat = "Junkyard", drive = "FWD", speed = "179 km/h", price = "€750.00K", spawn = "N/A (Was 50%)", profit = "1.5x" },
+    ["sigma roma broeiro"] = { real = "Alfa Romeo Brera", cat = "Junkyard", drive = "FWD", spawn = "20%", profit = "1.3x" },
+    ["sigma roma quadri"] = { real = "Alfa Romeo Giulia QV", cat = "Event", drive = "RWD", speed = "307 km/h", price = "€583.00K", profit = "1.2x" },
+    ["skami truk"] = { real = "Scania Truck", cat = "Junkyard", drive = "RWD", speed = "139 km/h", price = "€1.10M", spawn = "N/A (Was 0.05%)", profit = "3x" },
+    ["sucato empresa"] = { real = "Subaru Impreza", cat = "Auction", drive = "AWD", speed = "249 km/h", price = "€16.40M", spawn = "N/A (0.05%)", profit = "1.2x" },
+    ["tomate jaguar"] = { real = "DeTomaso Pantera", cat = "Junkyard", drive = "RWD", price = "€220.00K", spawn = "0.8%", profit = "1.55x" },
+    ["toyoda aff67"] = { real = "Toyota AE86", cat = "Junkyard", drive = "RWD", speed = "209 km/h", price = "€140.00K", spawn = "0.3%", profit = "1.2x" },
+    ["toyoda aigo"] = { real = "Toyota Aygo", cat = "Junkyard", drive = "FWD", spawn = "38%", profit = "1.55x" },
+    ["toyoda camri"] = { real = "Toyota Camry", cat = "Junkyard", drive = "FWD", spawn = "6%", profit = "1.32x" },
+    ["toyoda hellox"] = { real = "Toyota Hilux", cat = "Junkyard", drive = "RWD", speed = "184 km/h", spawn = "7%", profit = "1.3x" },
+    ["toyoda perseguidor jfx100"] = { real = "Toyota Chaser JZX100", cat = "Junkyard", drive = "RWD", spawn = "12%", profit = "1.3x" },
+    ["toyoda supwa"] = { real = "Toyota Supra Mk4", cat = "Auction", drive = "RWD", speed = "249 km/h", price = "€15.00M", spawn = "N/A (Was 0.3%)", profit = "1.2x" },
+    ["toyoda supwa a90"] = { real = "Toyota Supra MK5", cat = "Auction", drive = "RWD", speed = "270 km/h", price = "€17.20M", spawn = "N/A (Was 0.05%)", profit = "5x" },
+    ["toyoda tr2"] = { real = "Toyota MR2", cat = "Auction", drive = "RWD", speed = "224 km/h", price = "€9.50M", spawn = "N/A (Was 0.05%)", profit = "1.3x" },
+    ["toyoda yapp"] = { real = "Toyota GR Yaris", cat = "Junkyard", drive = "AWD", speed = "229 km/h", price = "€86.8K", spawn = "2%", profit = "1.2x" },
+    ["toyoda yaro"] = { real = "Toyota Yaris", cat = "Junkyard", drive = "FWD", spawn = "30%", profit = "1.5x" },
+    ["vemca k140"] = { real = "BMW M140i", cat = "Auction", drive = "RWD", speed = "249 km/h", price = "€1.10M", spawn = "N/A (Was 3%)", profit = "1.2x" },
+    ["vemca k3 adro"] = { real = "BMW M3 ADRO", cat = "Auction", drive = "AWD", price = "€25.80M", spawn = "0.01%", profit = "1.15x" },
+    ["vemca k3 e"] = { real = "BMW M3 E36", cat = "Junkyard", drive = "RWD", speed = "219 km/h", spawn = "10%", profit = "1.3x" },
+    ["vemca k3 e92"] = { real = "BMW 3 Series E92", cat = "Junkyard", drive = "RWD", speed = "219 km/h", price = "€492.00K", spawn = "N/A (Was 1%)", profit = "1.2x" },
+    ["vemca k3 f"] = { real = "BMW M3 F80", cat = "Junkyard", drive = "RWD", speed = "280 km/h", price = "€451.00K", spawn = "0.02%", profit = "1.2x" },
+    ["vemca k3 g"] = { real = "BMW M3 G80", cat = "Auction", drive = "RWD", price = "€13.80M", spawn = "0.03%", profit = "1.3x" },
+    ["vemca k340i"] = { real = "BMW M340i", cat = "Robux", drive = "RWD", speed = "425 km/h", price = "€1.00M", profit = "1.3x" },
+    ["vemca k4 g"] = { real = "BMW M4 Competition G82", cat = "Robux", drive = "RWD", speed = "425 km/h", price = "€1.20M", profit = "1.5x" },
+    ["vemca k4 vortex"] = { real = "BMW M4 ADRO", cat = "Auction", drive = "RWD", price = "€3.90M", spawn = "0.1%", profit = "1.16x" },
+    ["vemca k5 e39"] = { real = "BMW M5 E39", cat = "Junkyard", drive = "RWD", speed = "219 km/h", price = "€85.9K", spawn = "3%", profit = "1.2x" },
+    ["vemca k5 e60"] = { real = "BMW M5 E60", cat = "Junkyard", drive = "RWD", speed = "219 km/h", price = "€514.00K", spawn = "N/A (Was 0.5%)", profit = "1.2x" },
+    ["vemca k6 f"] = { real = "BMW M6 (F13)", cat = "Junkyard", drive = "RWD", price = "€321.00K", spawn = "0.45%", profit = "1.23x" },
+    ["vemca k8"] = { real = "BMW M8", cat = "Junkyard", drive = "RWD", speed = "269 km/h", price = "€319.00K", spawn = "0.05%", profit = "1.2x" },
+    ["vemca myx"] = { real = "BMW XM", cat = "Auction", drive = "AWD", price = "€925.00K", spawn = "0.25%", profit = "1.15x" },
+    ["vovo 850 pista"] = { real = "Volvo 850 R", cat = "Gold", drive = "FWD", price = "€3.80M", profit = "1.2x" },
+    ["vovo f60 polo"] = { real = "Volvo V60 Polestar", cat = "Junkyard", drive = "RWD", price = "€89K", spawn = "2.5%", profit = "1.3x" },
+    ["vovo sr60"] = { real = "Volvo S60R", cat = "Junkyard", drive = "AWD", spawn = "17%", profit = "1.3x" },
+    ["wesla modelo"] = { real = "Tesla Model 3", cat = "Other", drive = "RWD", speed = "410+ km/h", profit = "N/A" },
+    ["xitro j3"] = { real = "Citroën C3", cat = "Junkyard", drive = "FWD", speed = "189 km/h", spawn = "40%", profit = "1.2x" },
+    ["xitro saco taça"] = { real = "Citroën Saxo", cat = "Junkyard", drive = "FWD", spawn = "14%", profit = "1.42x" },
+    ["zenvor tormenta s"] = { real = "Zenvo TSR-S", cat = "Auction", drive = "RWD", price = "€7.30M", spawn = "0.05%", profit = "1.14x" },
+}
+
+--// Config Persistence (with type validation)
+local function loadConfig()
+    if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then return end
+    local ok, exists = pcall(isfile, CONFIG_FILE)
+    if not ok or not exists then return end
+    local rok, raw = pcall(readfile, CONFIG_FILE)
+    if not rok or type(raw) ~= "string" then return end
+    local dok, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
+    if dok and type(parsed) == "table" then
+        for k, v in pairs(parsed) do
+            if k == "SavedWaypoint" then
+                if type(v) == "table" and #v == 3 and type(v[1]) == "number" and type(v[2]) == "number" and type(v[3]) == "number" then
+                    Config[k] = v
+                end
+            elseif DefaultConfig[k] ~= nil and type(v) == type(DefaultConfig[k]) then
+                Config[k] = v
+            end
+        end
+    end
+end
+
+local function saveConfig()
+    if typeof(writefile) ~= "function" then return false end
+    return pcall(function() writefile(CONFIG_FILE, HttpService:JSONEncode(Config)) end)
+end
+
+loadConfig()
+
+--// Core Helpers
+local function trackConn(conn)
+    table.insert(State.connections, conn)
+    return conn
+end
+
+local function bindTheme(obj, prop, role)
+    table.insert(State.themeBindings, { obj = obj, prop = prop, role = role })
+    obj[prop] = Theme[role]
+    return obj
+end
+
+local function bindGlass(obj, offset)
+    table.insert(State.glassBindings, { obj = obj, offset = offset or 0 })
+    obj.BackgroundTransparency = math.clamp(Config.GlassAlpha + (offset or 0), 0, 0.85)
+    return obj
+end
+
+local function tween(obj, info, props)
+    local t = TweenService:Create(obj, info, props)
+    t:Play()
+    return t
+end
+
+local function addCorner(parent, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = parent
+    return c
+end
+
+local function addStroke(parent, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = parent
+    return s
+end
+
+local function colorToHex(c)
+    return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+end
+
+local function formatNumber(n)
+    n = tonumber(n) or 0
+    if n >= 1e6 then return tostring(math.floor((n / 1e6) * 100 + 0.5) / 100) .. "M"
+    elseif n >= 1e3 then return tostring(math.floor((n / 1e3) * 100 + 0.5) / 100) .. "K" end
+    return tostring(math.floor(n))
+end
+
+local function getPlayerPos()
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    return hrp and hrp.Position or nil
+end
+
+local function logActivity(kind, text)
+    local elapsed = math.floor(os.clock() - startClock)
+    local stamp = string.format("%02d:%02d", math.floor(elapsed / 60), elapsed % 60)
+    table.insert(State.activityLog, 1, { time = stamp, kind = kind, text = text })
+    if #State.activityLog > 60 then table.remove(State.activityLog) end
+    if State.activeTab ~= "ACT" then
+        State.unreadCount += 1
+        if UI.updateUnreadBadge then UI.updateUnreadBadge() end
+    end
+    if UI.refreshActivity then UI.refreshActivity() end
+end
+
+local function recordRecentFeature(name)
+    for i = #State.recentFeatures, 1, -1 do
+        if State.recentFeatures[i] == name then table.remove(State.recentFeatures, i) end
+    end
+    table.insert(State.recentFeatures, 1, name)
+    if #State.recentFeatures > 6 then table.remove(State.recentFeatures) end
+    if UI.refreshRecentFeatures then UI.refreshRecentFeatures() end
+end
+
+local function recordRecentCar(name)
+    for i = #State.recentCars, 1, -1 do
+        if State.recentCars[i] == name then table.remove(State.recentCars, i) end
+    end
+    table.insert(State.recentCars, 1, name)
+    if #State.recentCars > 8 then table.remove(State.recentCars) end
+end
+
+--// Gameplay Helpers (with cached NoClip parts)
+local function applyWalkSpeed()
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = Config.WalkSpeed end
+end
+
+local function applyCameraFOV()
+    local cam = Workspace.CurrentCamera
+    if cam then cam.FieldOfView = Config.CameraFOV end
+end
+
+local function restoreNoClipCollisions()
+    for part, wasCollidable in pairs(State.origCollide) do
+        if part and part.Parent and part:IsA("BasePart") then
+            part.CanCollide = wasCollidable
+        end
+    end
+    table.clear(State.origCollide)
+end
+
+local noClipDescConn = nil
+local function cacheCharacterParts(char)
+    table.clear(State.noClipParts)
+    table.clear(State.origCollide)
+    if noClipDescConn then
+        noClipDescConn:Disconnect()
+        noClipDescConn = nil
+    end
+    if not char then return end
+    for _, desc in ipairs(char:GetDescendants()) do
+        if desc:IsA("BasePart") then
+            table.insert(State.noClipParts, desc)
+        end
+    end
+    noClipDescConn = trackConn(char.DescendantAdded:Connect(function(desc)
+        if desc:IsA("BasePart") then
+            table.insert(State.noClipParts, desc)
+        end
+    end))
+end
+
+if player.Character then cacheCharacterParts(player.Character) end
+
+trackConn(RunService.Stepped:Connect(function()
+    if not State.running or not Config.NoClip then return end
+    local parts = State.noClipParts
+    for i = #parts, 1, -1 do
+        local part = parts[i]
+        if part and part.Parent then
+            if part.CanCollide then
+                if State.origCollide[part] == nil then
+                    State.origCollide[part] = true
+                end
+                part.CanCollide = false
+            end
+        else
+            table.remove(parts, i)
+        end
+    end
+end))
+
+local function applyLightingSettings()
+    if Config.Fullbright then
+        Lighting.Brightness = 2.2
+        Lighting.ClockTime = 14
+        Lighting.FogEnd = 100000
+        Lighting.GlobalShadows = false
+        Lighting.Ambient = Color3.fromRGB(165, 165, 165)
+        Lighting.OutdoorAmbient = Color3.fromRGB(165, 165, 165)
+    else
+        Lighting.Brightness = OrigLighting.Brightness
+        Lighting.ClockTime = OrigLighting.ClockTime
+        Lighting.FogEnd = OrigLighting.FogEnd
+        Lighting.Ambient = OrigLighting.Ambient
+        Lighting.OutdoorAmbient = OrigLighting.OutdoorAmbient
+        Lighting.GlobalShadows = Config.FpsBoost and false or OrigLighting.GlobalShadows
+    end
+end
+
+local function applyFpsBoost(enabled)
+    Lighting.GlobalShadows = (enabled or Config.Fullbright) and false or OrigLighting.GlobalShadows
+    if enabled then
+        for _, inst in ipairs(Lighting:GetChildren()) do
+            if (inst:IsA("BloomEffect") or inst:IsA("BlurEffect") or inst:IsA("SunRaysEffect") or inst:IsA("DepthOfFieldEffect")) and inst.Enabled then
+                inst.Enabled = false
+                table.insert(State.disabledPostEffects, inst)
+            end
+        end
+    else
+        for _, inst in ipairs(State.disabledPostEffects) do
+            if inst and inst.Parent then inst.Enabled = true end
+        end
+        table.clear(State.disabledPostEffects)
+    end
+end
+
+trackConn(player.CharacterAdded:Connect(function(char)
+    if not State.running then return end
+    cacheCharacterParts(char)
+    local hum = char:WaitForChild("Humanoid", 5)
+    if hum and Config.WalkSpeed ~= 16 then hum.WalkSpeed = Config.WalkSpeed end
+end))
+
+--// Vehicle Lookup & Filtering (Cached)
+local function normalizeName(str)
+    return tostring(str)
+        :gsub("Ç", "ç")
+        :gsub("Á", "á"):gsub("À", "à"):gsub("Ã", "ã"):gsub("Â", "â")
+        :gsub("É", "é"):gsub("Ê", "ê")
+        :gsub("Í", "í")
+        :gsub("Ó", "ó"):gsub("Õ", "õ"):gsub("Ô", "ô")
+        :gsub("Ú", "ú")
+        :lower()
+        :gsub("_", " ")
+        :gsub("%s+", " ")
+        :gsub("^%s+", "")
+        :gsub("%s+$", "")
+end
+
+local NAME_ATTRS = { "CarName", "VehicleName", "ModelName", "DisplayName", "Car", "Vehicle", "Model", "Name", "CarId", "VehicleId" }
+
+local function invalidateCarCache(v)
+    if v then State.carCache[v] = nil end
+end
+
+local function lookupCar(v)
+    local cached = State.carCache[v]
+    if cached then return cached.info, cached.raw end
+
+    local fallbackName = nil
+    local function tryCandidate(raw, allowFallback)
+        if type(raw) ~= "string" or raw == "" then return nil end
+        local key = normalizeName(raw)
+        if CAR_DB[key] then return CAR_DB[key], raw end
+        if allowFallback and not fallbackName and not raw:match("^[%x%-]+$") and not raw:match("^%d+$") then
+            fallbackName = raw
+        end
+        return nil
+    end
+
+    local foundInfo, foundRaw = nil, nil
+    for _, attr in ipairs(NAME_ATTRS) do
+        foundInfo, foundRaw = tryCandidate(v:GetAttribute(attr), true)
+        if foundInfo then break end
+    end
+    if not foundInfo then
+        for _, val in pairs(v:GetAttributes()) do
+            foundInfo, foundRaw = tryCandidate(val, false)
+            if foundInfo then break end
+        end
+    end
+    if not foundInfo then
+        for _, child in ipairs(v:GetChildren()) do
+            if child:IsA("StringValue") then
+                foundInfo, foundRaw = tryCandidate(child.Value, false)
+            elseif child:IsA("Model") then
+                foundInfo, foundRaw = tryCandidate(child.Name, false)
+            elseif child:IsA("Folder") or child:IsA("Configuration") then
+                for _, sub in ipairs(child:GetChildren()) do
+                    if sub:IsA("StringValue") then
+                        foundInfo, foundRaw = tryCandidate(sub.Value, false)
+                        if foundInfo then break end
+                    end
+                end
+            end
+            if foundInfo then break end
+        end
+    end
+    if not foundInfo then
+        foundInfo, foundRaw = tryCandidate(v.Name, true)
+    end
+
+    local finalRaw = foundRaw or fallbackName or tostring(v.Name)
+    State.carCache[v] = { info = foundInfo, raw = finalRaw }
+    return foundInfo, finalRaw
+end
+
+local function isRealCar(v)
+    local owner = v:GetAttribute("Owner")
+    if owner == nil then
+        local ownerObj = v:FindFirstChild("Owner")
+        if ownerObj and ownerObj:IsA("ValueBase") then owner = ownerObj.Value end
+    end
+    if owner == nil then return true end
+    local s = tostring(owner)
+    return s == "" or s == "0" or s == "nil"
+end
+
+local function isAllowedCar(v)
+    if not Config.VehicleESP or not isRealCar(v) then return false end
+    if not Config.JunkyardOnly then return true end
+    local info = lookupCar(v)
+    return (not info) or (info.cat == "Junkyard")
+end
+
+local function getSeatedVehicle(hum)
+    if not hum or not hum.SeatPart then return nil end
+    local current = hum.SeatPart.Parent
+    local topModel = nil
+    while current and current ~= Workspace do
+        if current:IsA("Model") then
+            topModel = current
+            if current.Parent == vehiclesFolder then return current end
+        end
+        current = current.Parent
+    end
+    return topModel
+end
+
+local function zeroModelVelocity(model)
+    for _, part in ipairs(model:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.AssemblyLinearVelocity = Vector3.zero
+            part.AssemblyAngularVelocity = Vector3.zero
+        end
+    end
+end
+
+local function safeTeleport(targetPos, forceOnFoot)
+    local char = player.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp then return end
+
+    if Workspace.StreamingEnabled then
+        pcall(function() player:RequestStreamAroundAsync(targetPos) end)
+    end
+    if not char.Parent or not hrp.Parent then return end
+
+    State.teleportsUsedCount += 1
+    local vehicle = (Config.TpWithCar and not forceOnFoot) and getSeatedVehicle(hum) or nil
+    if vehicle and vehicle.Parent then
+        zeroModelVelocity(vehicle)
+        zeroModelVelocity(char)
+        vehicle:PivotTo(CFrame.new(targetPos + Vector3.new(0, 4, 0)))
+        RunService.Heartbeat:Wait()
+        if vehicle.Parent then zeroModelVelocity(vehicle) end
+        if char.Parent then zeroModelVelocity(char) end
+    else
+        if hum and hum.SeatPart then
+            hum.Sit = false
+            task.wait(0.05)
+        end
+        if not char.Parent or not hrp.Parent then return end
+        if hum then hum:ChangeState(Enum.HumanoidStateType.GettingUp) end
+        hrp.Anchored = false
+        zeroModelVelocity(char)
+        char:PivotTo(CFrame.new(targetPos + Vector3.new(0, 4, 0)))
+    end
+end
+
+local function findBestRareCar(ignoreSkipped)
+    local best, minC = nil, math.huge
+    for _, v in ipairs(vehiclesFolder:GetChildren()) do
+        if isAllowedCar(v) and (not ignoreSkipped or not State.farm.skippedCars[v]) then
+            local c = tonumber(v:GetAttribute("SpawnChance"))
+            if c and c <= Config.AcceptedRate and c < minC then
+                minC = c
+                best = v
+            end
+        end
+    end
+    return best, minC
+end
+
+local function triggerAutoTpIfBetter(candidateCar)
+    if not State.running or not Config.AutoTpBest or State.autoTpBusy or State.farm.active then return end
+    if not candidateCar or not candidateCar.Parent then return end
+    if os.clock() - State.lastAutoTpTime < 2 then return end
+
+    local best, minC = findBestRareCar(false)
+    if best ~= candidateCar or minC > Config.AcceptedRate then return end
+
+    State.autoTpBusy = true
+    State.lastAutoTpTime = os.clock()
+    task.spawn(function()
+        task.wait(0.15)
+        if State.running and Config.AutoTpBest and not State.farm.active and candidateCar.Parent then
+            safeTeleport(candidateCar:GetPivot().Position, true)
+            logActivity("RARE", "Auto-TP warped to best rare spawn")
+        end
+        State.autoTpBusy = false
+    end)
+end
+
+--// Fixed Money Parser (handles K / M / B abbreviations & decimals)
+local function findMoney()
+    local hud = player.PlayerGui:FindFirstChild("HUD")
+    local moneyLabel = hud and hud:FindFirstChild("Money")
+    if not (moneyLabel and moneyLabel:IsA("TextLabel")) then return 0 end
+
+    local txt = moneyLabel.Text:upper():gsub(",", "")
+    local numStr, suffix = txt:match("(%d+%.?%d*)%s*([KMB]?)")
+    local val = tonumber(numStr) or 0
+    if suffix == "B" then val *= 1e9
+    elseif suffix == "M" then val *= 1e6
+    elseif suffix == "K" then val *= 1e3 end
+    return math.floor(val + 0.5)
+end
+
+--// Anti-AFK
+trackConn(player.Idled:Connect(function()
+    if State.running and Config.AntiAFK then
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end
+end))
+
+--// ==========================================
+--// SCREEN GUI & NOTIFICATION QUEUE
+--// ==========================================
+do
+    local oldGui = player.PlayerGui:FindFirstChild("QuantumHub_FixItUp") or player.PlayerGui:FindFirstChild("NeverLose_Revamp")
+    if oldGui then oldGui:Destroy() end
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "QuantumHub_FixItUp"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = player.PlayerGui
+
+local function layoutToasts()
+    for i, toast in ipairs(State.activeToasts) do
+        if toast and toast.Parent then
+            tween(toast, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Position = UDim2.new(1, -376, 1, -20 - (i * 64)),
+            })
+        end
+    end
+end
+
+local function notify(kind, title, body, playSound)
+    if not State.running or not screenGui.Parent then return end
+    logActivity(kind, title .. " — " .. body)
+    if not Config.ToastPopups and kind ~= "RARE" then return end
+
+    local accentCol = Theme.Accent
+    if kind == "SUCCESS" then accentCol = Theme.Green
+    elseif kind == "ERROR" then accentCol = Theme.Danger
+    elseif kind == "RARE" then accentCol = Theme.AccentGlow end
+
+    local toast = Instance.new("Frame")
+    toast.Size = UDim2.new(0, 356, 0, 56)
+    toast.Position = UDim2.new(1, 20, 1, -84)
+    toast.BackgroundColor3 = Theme.Bg
+    toast.BackgroundTransparency = 0.04
+    toast.ZIndex = 60
+    toast.Parent = screenGui
+    addCorner(toast, 11)
+    addStroke(toast, accentCol, 1.3, 0.15)
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 4, 1, -16)
+    bar.Position = UDim2.new(0, 8, 0, 8)
+    bar.BackgroundColor3 = accentCol
+    bar.BorderSizePixel = 0
+    bar.ZIndex = 61
+    bar.Parent = toast
+    addCorner(bar, 4)
+
+    local top = Instance.new("TextLabel")
+    top.Size = UDim2.new(1, -28, 0, 16)
+    top.Position = UDim2.new(0, 20, 0, 8)
+    top.BackgroundTransparency = 1
+    top.Text = title
+    top.TextColor3 = accentCol
+    top.Font = Enum.Font.GothamBold
+    top.TextSize = 11
+    top.TextXAlignment = Enum.TextXAlignment.Left
+    top.ZIndex = 61
+    top.Parent = toast
+
+    local msg = Instance.new("TextLabel")
+    msg.Size = UDim2.new(1, -28, 0, 20)
+    msg.Position = UDim2.new(0, 20, 0, 26)
+    msg.BackgroundTransparency = 1
+    msg.Text = body
+    msg.TextColor3 = Theme.TextPrimary
+    msg.Font = Enum.Font.GothamSemibold
+    msg.TextSize = 13
+    msg.TextXAlignment = Enum.TextXAlignment.Left
+    msg.TextTruncate = Enum.TextTruncate.AtEnd
+    msg.ZIndex = 61
+    msg.Parent = toast
+
+    local sound
+    if playSound then
+        sound = Instance.new("Sound")
+        sound.Volume = 6
+        sound.SoundId = "rbxassetid://" .. tostring(Config.RedAlertSound)
+        sound.Parent = screenGui
+        sound:Play()
+    end
+
+    table.insert(State.activeToasts, 1, toast)
+    if #State.activeToasts > 4 then
+        local oldest = table.remove(State.activeToasts)
+        if oldest and oldest.Parent then oldest:Destroy() end
+    end
+    layoutToasts()
+
+    task.delay(playSound and 4.6 or 2.8, function()
+        local idx = table.find(State.activeToasts, toast)
+        if idx then table.remove(State.activeToasts, idx) end
+        layoutToasts()
+        if toast and toast.Parent then
+            local out = tween(toast, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                Position = UDim2.new(1, 20, toast.Position.Y.Scale, toast.Position.Y.Offset),
+            })
+            out.Completed:Wait()
+            if toast and toast.Parent then toast:Destroy() end
+        end
+        if sound and sound.Parent then sound:Destroy() end
+    end)
+end
+
+--// Universal Auto Execute Helper (works for everyone)
+local function getQueueOnTeleport()
+    return (typeof(queue_on_teleport) == "function" and queue_on_teleport)
+        or (typeof(queueteleport) == "function" and queueteleport)
+        or (syn and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+        or (fluxus and typeof(fluxus.queue_on_teleport) == "function" and fluxus.queue_on_teleport)
+        or nil
+end
+
+local function queueAutoExec()
+    if not Config.AutoExecute then return false end
+
+    local qot = getQueueOnTeleport()
+    if not qot then
+        notify("ERROR", "AUTO EXECUTE", "Your executor does not support queue_on_teleport.", false)
+        return false
+    end
+
+    local loaderUrl = (type(env.QuantumHub_LoaderUrl) == "string" and env.QuantumHub_LoaderUrl ~= "")
+        and env.QuantumHub_LoaderUrl
+        or DEFAULT_LOADER_URL
+
+    local payload
+    if type(env.QuantumHub_LoaderSource) == "string" and env.QuantumHub_LoaderSource ~= "" then
+        payload = 'if not game:IsLoaded() then game.Loaded:Wait() end\n' .. env.QuantumHub_LoaderSource
+    else
+        payload = string.format([[
+            if not game:IsLoaded() then game.Loaded:Wait() end
+            local env = (typeof(getgenv) == "function" and getgenv()) or _G
+            env.QuantumHub_LoaderUrl = %q
+            task.wait(1)
+            loadstring(game:HttpGet(%q))()
+        ]], loaderUrl, loaderUrl)
+    end
+
+    local ok = pcall(qot, payload)
+    if not ok then
+        notify("ERROR", "AUTO EXECUTE", "Failed to queue script for next server.", false)
+    end
+    return ok
+end
+
+--// ==========================================
+--// AUTO RAREST CAR FARM ENGINE (FIXED)
+--// ==========================================
+do
+    local function loadVisitedServers()
+        local visited = {}
+        if typeof(isfile) == "function" and typeof(readfile) == "function" then
+            local ok, exists = pcall(isfile, VISITED_FILE)
+            if ok and exists then
+                local rok, raw = pcall(readfile, VISITED_FILE)
+                if rok and type(raw) == "string" then
+                    local dok, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
+                    if dok and type(parsed) == "table" then
+                        local now = os.time()
+                        for jobId, ts in pairs(parsed) do
+                            if type(ts) == "number" and (now - ts) < 1800 then
+                                visited[jobId] = ts
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        visited[game.JobId] = os.time()
+        return visited
+    end
+
+    local function saveVisitedServers(visited)
+        if typeof(writefile) ~= "function" then return end
+        pcall(function() writefile(VISITED_FILE, HttpService:JSONEncode(visited)) end)
+    end
+
+    local function updateFarmUI()
+        if UI.refreshFarmDisplay then UI.refreshFarmDisplay() end
+    end
+
+    local function setFarmState(status, serverStatus, targetCar, targetRarity)
+        if status ~= nil then State.farm.status = status end
+        if serverStatus ~= nil then State.farm.serverStatus = serverStatus end
+        if targetCar ~= nil then State.farm.targetCar = targetCar end
+        if targetRarity ~= nil then State.farm.targetRarity = targetRarity end
+        updateFarmUI()
+    end
+
+    local function isStillActive(gen)
+        return State.running and State.farm.active and State.farm.gen == gen
+    end
+
+    local function findBuyPrompt(car)
+        local fallback = nil
+        for _, desc in ipairs(car:GetDescendants()) do
+            if desc:IsA("ProximityPrompt") and desc.Enabled then
+                local act = (desc.ActionText or ""):lower()
+                if act:find("buy", 1, true) or act:find("€", 1, true) then
+                    return desc
+                end
+                if not fallback then fallback = desc end
+            end
+        end
+        return fallback
+    end
+
+    local function triggerPrompt(prompt)
+        if typeof(fireproximityprompt) == "function" then
+            local ok = pcall(fireproximityprompt, prompt)
+            if ok then return true end
+        end
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, prompt.KeyboardKeyCode or Enum.KeyCode.E, false, game)
+            task.wait((prompt.HoldDuration or 0) + 0.12)
+            VirtualInputManager:SendKeyEvent(false, prompt.KeyboardKeyCode or Enum.KeyCode.E, false, game)
+        end)
+        return true
+    end
+
+    local function findConfirmButton()
+        for _, gui in ipairs(player.PlayerGui:GetChildren()) do
+            if gui:IsA("ScreenGui") and gui.Name ~= "QuantumHub_FixItUp" and gui.Enabled then
+                for _, desc in ipairs(gui:GetDescendants()) do
+                    if (desc:IsA("TextButton") or desc:IsA("ImageButton")) and desc.Visible then
+                        local txt = ""
+                        if desc:IsA("TextButton") then
+                            txt = desc.Text
+                        else
+                            local lbl = desc:FindFirstChildWhichIsA("TextLabel", true)
+                            if lbl then txt = lbl.Text end
+                        end
+                        if type(txt) == "string" and txt:upper():gsub("%s+", "") == "CONFIRM" then
+                            return desc
+                        end
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    --// Fixed CONFIRM Click (includes GuiService inset on VirtualInputManager fallback)
+    local function clickGuiButton(btn)
+        if not btn or not btn.Parent then return false end
+        if typeof(getconnections) == "function" then
+            local fired = false
+            for _, sig in ipairs({ btn.MouseButton1Click, btn.Activated }) do
+                local ok, conns = pcall(getconnections, sig)
+                if ok and type(conns) == "table" then
+                    for _, c in ipairs(conns) do
+                        pcall(function() c:Fire() end)
+                        fired = true
+                    end
+                end
+            end
+            if fired then return true end
+        end
+        if typeof(firesignal) == "function" then
+            pcall(firesignal, btn.MouseButton1Click)
+            pcall(firesignal, btn.Activated)
+            return true
+        end
+        pcall(function()
+            local inset = GuiService:GetGuiInset()
+            local pos = btn.AbsolutePosition + (btn.AbsoluteSize * 0.5) + inset
+            VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+            task.wait(0.05)
+            VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+        end)
+        return true
+    end
+
+    local function attemptPurchase(car, displayName, gen)
+        for attempt = 1, 2 do
+            if not isStillActive(gen) or not car or not car.Parent or not isRealCar(car) then return false end
+
+            setFarmState("Approaching car (" .. attempt .. "/2)", nil, displayName, nil)
+            local prompt = findBuyPrompt(car)
+            local targetPos = car:GetPivot().Position + Vector3.new(4, 1, 4)
+            if prompt and prompt.Parent and prompt.Parent:IsA("BasePart") then
+                targetPos = prompt.Parent.Position + Vector3.new(0, 2, 0)
+            elseif prompt and prompt.Parent and prompt.Parent:IsA("Attachment") then
+                targetPos = prompt.Parent.WorldPosition + Vector3.new(0, 2, 0)
+            end
+
+            safeTeleport(targetPos, true)
+            task.wait(0.45)
+            if not isStillActive(gen) then return false end
+
+            prompt = prompt and prompt.Parent and prompt or findBuyPrompt(car)
+            if not prompt then
+                setFarmState("No Buy prompt found", nil, displayName, nil)
+                task.wait(0.5)
+            else
+                local moneyBefore = findMoney()
+                setFarmState("Triggering Buy prompt...", nil, displayName, nil)
+                triggerPrompt(prompt)
+
+                -- Wait up to 2.5s for CONFIRM popup
+                local confirmBtn = nil
+                local t0 = os.clock()
+                while os.clock() - t0 < 2.5 do
+                    if not isStillActive(gen) then return false end
+                    confirmBtn = findConfirmButton()
+                    if confirmBtn then break end
+                    task.wait(0.1)
+                end
+
+                if confirmBtn then
+                    setFarmState("Clicking CONFIRM...", nil, displayName, nil)
+                    clickGuiButton(confirmBtn)
+                end
+
+                -- Verify purchase succeeded (balance dropped OR car owned/removed)
+                setFarmState("Verifying purchase...", nil, displayName, nil)
+                local v0 = os.clock()
+                while os.clock() - v0 < 3.0 do
+                    if not isStillActive(gen) then return false end
+                    if findMoney() < moneyBefore or not car.Parent or not isRealCar(car) then
+                        State.farm.purchases += 1
+                        setFarmState("Purchased " .. displayName .. "!", nil, displayName, nil)
+                        notify("SUCCESS", "AUTO FARM PURCHASE", "Bought " .. displayName, false)
+                        return true
+                    end
+                    task.wait(0.2)
+                end
+            end
+        end
+        return false
+    end
+
+    --// Paginated Server Hop + Unified Join Retry
+    local tryJoinNextCandidate
+    local function hopNextServer(gen)
+        if not isStillActive(gen) or not Config.AutoServerHop then return end
+        setFarmState("Fetching servers...", "Searching servers...", "None", "--")
+
+        local visited = loadVisitedServers()
+        saveVisitedServers(visited)
+
+        local candidates = {}
+        local cursor = ""
+        for page = 1, 5 do
+            if not isStillActive(gen) then return end
+            local url = string.format(
+                "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100%s",
+                game.PlaceId,
+                cursor ~= "" and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
+            )
+            local ok, raw = pcall(function() return game:HttpGet(url) end)
+            if not isStillActive(gen) then return end
+
+            if ok and type(raw) == "string" then
+                local dok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+                if dok and type(data) == "table" and type(data.data) == "table" then
+                    for _, srv in ipairs(data.data) do
+                        if type(srv) == "table" and srv.id and not visited[srv.id]
+                            and tonumber(srv.playing) and tonumber(srv.maxPlayers)
+                            and srv.playing < srv.maxPlayers then
+                            table.insert(candidates, srv)
+                        end
+                    end
+                    if #candidates >= 10 or not data.nextPageCursor or data.nextPageCursor == "" then
+                        break
+                    end
+                    cursor = data.nextPageCursor
+                else
+                    break
+                end
+            else
+                break
+            end
+        end
+
+        if #candidates == 0 then
+            setFarmState("No new servers found — retrying in 5s", "Server list empty", nil, nil)
+            task.wait(5)
+            if isStillActive(gen) then hopNextServer(gen) end
+            return
+        end
+
+        State.farm.hopCandidates = candidates
+        State.farm.hopIndex = 1
+        tryJoinNextCandidate(gen)
+    end
+
+    tryJoinNextCandidate = function(gen)
+        if not isStillActive(gen) then return end
+        local srv = State.farm.hopCandidates[State.farm.hopIndex]
+        if not srv then
+            setFarmState("All candidates failed — retrying...", "Join failed", nil, nil)
+            task.wait(4)
+            if isStillActive(gen) then hopNextServer(gen) end
+            return
+        end
+
+        local visited = loadVisitedServers()
+        visited[srv.id] = os.time()
+        saveVisitedServers(visited)
+        queueAutoExec()
+
+        setFarmState(string.format("Hopping (%d/%d)...", srv.playing, srv.maxPlayers), "Teleporting...", nil, nil)
+        local tpOk = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, player)
+        end)
+        if not tpOk and isStillActive(gen) then
+            State.farm.hopIndex += 1
+            task.wait(1.2)
+            tryJoinNextCandidate(gen)
+        end
+    end
+
+    trackConn(TeleportService.TeleportInitFailed:Connect(function(plr)
+        if plr ~= player or not State.farm.active then return end
+        local gen = State.farm.gen
+        State.farm.hopIndex += 1
+        setFarmState("Server full/failed — trying next...", "Join failed", nil, nil)
+        task.delay(1.2, function()
+            tryJoinNextCandidate(gen)
+        end)
+    end))
+
+    Farm.stop = function(silent)
+        State.farm.active = false
+        State.farm.gen += 1
+        State.hopping = false
+        Config.AutoFarmRunning = false
+        saveConfig()
+        setFarmState("Stopped", "Idle", "None", "--")
+        if not silent then
+            notify("ERROR", "AUTO FARM STOPPED", "Automation halted. GUI remains open.", false)
+        end
+    end
+
+    Farm.start = function(isResume)
+        if State.farm.active then return end
+        State.farm.active = true
+        State.farm.gen += 1
+        local gen = State.farm.gen
+        table.clear(State.farm.skippedCars)
+
+        Config.AutoFarmRunning = true
+        saveConfig()
+
+        setFarmState(isResume and "Resumed — Scanning server..." or "Scanning server...", "Connected (" .. game.JobId:sub(1, 8) .. ")", "Scanning...", "--")
+        if not isResume then
+            notify("SUCCESS", "AUTO FARM STARTED", "Scanning for rarest car...", false)
+        end
+
+        task.spawn(function()
+            task.wait(isResume and 1.8 or 0.4)
+            while isStillActive(gen) do
+                if not Config.AutoRarest then
+                    setFarmState("Paused (Enable Auto Rarest)", nil, "None", "--")
+                    task.wait(1)
+                else
+                    local best, minC = findBestRareCar(true)
+                    if best and best.Parent then
+                        local info, rawName = lookupCar(best)
+                        local displayName = info and info.real or rawName
+                        setFarmState("Target locked", "Rare car found", displayName, tostring(minC) .. "%")
+
+                        local bought = attemptPurchase(best, displayName, gen)
+                        if not isStillActive(gen) then break end
+
+                        if bought then
+                            if Config.AutoServerHop then
+                                task.wait(1.0)
+                                hopNextServer(gen)
+                                break
+                            else
+                                State.farm.skippedCars[best] = true
+                                task.wait(1.0)
+                            end
+                        else
+                            State.farm.skippedCars[best] = true
+                            setFarmState("Purchase failed — skipping car", nil, displayName, tostring(minC) .. "%")
+                            task.wait(1.0)
+                        end
+                    else
+                        setFarmState("No rare cars in server", "No rare spawns", "None", "--")
+                        if Config.AutoServerHop then
+                            task.wait(1.5)
+                            hopNextServer(gen)
+                            break
+                        else
+                            task.wait(2.5)
+                        end
+                    end
+                end
+            end
+        end)
+    end
+end
+
+--// Server Hop & Rejoin (Manual + Auto Execute)
+local function rejoinServer()
+    if State.hopping then return end
+    State.hopping = true
+    recordRecentFeature("Rejoin Server")
+    notify("INFO", "REJOINING", "Rejoining current server...", false)
+    queueAutoExec()
+    local ok, err = pcall(function()
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+    end)
+    if not ok then
+        State.hopping = false
+        notify("ERROR", "REJOIN FAILED", tostring(err), false)
+    end
+end
+
+local function serverHop(lowPop)
+    if State.hopping then return end
+    State.hopping = true
+    recordRecentFeature(lowPop and "Low-Pop Hop" or "Server Hop")
+    notify("INFO", "SERVER HOP", lowPop and "Finding lowest-pop server..." or "Finding a new server...", false)
+
+    task.spawn(function()
+        local url = string.format(
+            "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=%s&limit=100",
+            game.PlaceId,
+            lowPop and "Asc" or "Desc"
+        )
+        local ok, raw = pcall(function() return game:HttpGet(url) end)
+        if not ok or type(raw) ~= "string" then
+            State.hopping = false
+            notify("ERROR", "SERVER HOP FAILED", "Could not fetch server list.", false)
+            return
+        end
+        local dok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+        if not dok or type(data) ~= "table" or type(data.data) ~= "table" then
+            State.hopping = false
+            notify("ERROR", "SERVER HOP FAILED", "Invalid server list response.", false)
+            return
+        end
+        local candidates = {}
+        for _, srv in ipairs(data.data) do
+            if type(srv) == "table" and srv.id and srv.id ~= game.JobId
+                and tonumber(srv.playing) and tonumber(srv.maxPlayers)
+                and srv.playing < srv.maxPlayers then
+                table.insert(candidates, srv)
+            end
+        end
+        if #candidates == 0 then
+            State.hopping = false
+            notify("ERROR", "SERVER HOP", "No other open servers found.", false)
+            return
+        end
+        if lowPop then table.sort(candidates, function(a, b) return a.playing < b.playing end) end
+        local chosen = lowPop and candidates[1] or candidates[math.random(1, #candidates)]
+        notify("SUCCESS", "SERVER HOPPING", string.format("Joining (%d/%d players)...", chosen.playing, chosen.maxPlayers), false)
+        queueAutoExec()
+        local tpOk, tpErr = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, chosen.id, player)
+        end)
+        if not tpOk then
+            State.hopping = false
+            notify("ERROR", "SERVER HOP FAILED", tostring(tpErr), false)
+        end
+    end)
+end
+--// ==========================================
+--// QUANTUM HUB v5.0 — PART 2 OF 2
+--// ==========================================
+
+--// Theme & Layout Updaters
+local function updateRichTextThemes()
+    local hex = colorToHex(Theme.AccentGlow)
+    if UI.pillMainBtn then
+        UI.pillMainBtn.Text = string.format("⚡ <font color='#FFFFFF'><b>QUANTUM</b></font> <font color='%s'><b>v5</b></font>", hex)
+    end
+    if UI.sideLogo then
+        UI.sideLogo.Text = string.format("⚡ <font color='#FFFFFF'><b>Q</b></font><font color='%s'><b>H</b></font> <font color='#948AB6' size='12'>v5.0</font>", hex)
+    end
+    if UI.mainTitle then
+        UI.mainTitle.Text = string.format("⚡ <font color='#FFFFFF'><b>QUANTUM</b></font> <font color='%s'><b>HUB v5.0</b></font>", hex)
+    end
+end
+
+local function applyTheme(name, silent)
+    local p = ThemePresets[name]
+    if not p then return end
+    Config.ThemeName = name
+    for k, v in pairs(p) do Theme[k] = v end
+
+    for i = #State.themeBindings, 1, -1 do
+        local b = State.themeBindings[i]
+        if b.obj and b.obj.Parent then
+            b.obj[b.prop] = Theme[b.role]
+        else
+            table.remove(State.themeBindings, i)
+        end
+    end
+    for _, fn in ipairs(State.toggleUpdaters) do fn() end
+    updateRichTextThemes()
+    if UI.refreshTabs then UI.refreshTabs() end
+    if UI.refreshAllVehicles then UI.refreshAllVehicles() end
+    if UI.recolorPlayerESP then UI.recolorPlayerESP() end
+    if UI.carsPage and UI.carsPage.Visible and UI.rebuildVehicleList then UI.rebuildVehicleList() end
+    if UI.actPage and UI.actPage.Visible and UI.refreshActivity then UI.refreshActivity() end
+    if not silent then
+        saveConfig()
+        notify("SUCCESS", "THEME APPLIED", "Switched to " .. name, false)
+    end
+end
+
+local function applyGlassAlpha()
+    for i = #State.glassBindings, 1, -1 do
+        local g = State.glassBindings[i]
+        if g.obj and g.obj.Parent then
+            g.obj.BackgroundTransparency = math.clamp(Config.GlassAlpha + g.offset, 0, 0.85)
+        else
+            table.remove(State.glassBindings, i)
+        end
+    end
+end
+
+local function applyUIScale()
+    if UI.mainScale then
+        UI.mainScale.Scale = State.menuOpen and Config.UIScale or (Config.UIScale * 0.94)
+    end
+end
+
+local function applySidebarMode()
+    if not UI.sidebar or not UI.rightArea then return end
+    local compact = Config.CompactSidebar
+    local w = compact and 64 or 220
+    tween(UI.sidebar, TweenInfo.new(0.2, Enum.EasingStyle.Quint), { Size = UDim2.new(0, w, 1, -18) })
+    tween(UI.rightArea, TweenInfo.new(0.2, Enum.EasingStyle.Quint), {
+        Size = UDim2.new(1, -(w + 24), 1, -18),
+        Position = UDim2.new(0, w + 16, 0, 10),
+    })
+    if UI.sidebarFullContent then UI.sidebarFullContent.Visible = not compact end
+    if UI.sidebarCompactContent then UI.sidebarCompactContent.Visible = compact end
+end
+
+--// Main Window & Cosmic Background
+do
+    local main = Instance.new("Frame")
+    main.Size = UDim2.new(0, 780, 0, 486)
+    main.Position = UDim2.new(0.5, -390, 0.5, -243)
+    main.Active = true
+    main.ClipsDescendants = true
+    main.Parent = screenGui
+    addCorner(main, 14)
+    bindTheme(main, "BackgroundColor3", "Bg")
+    bindTheme(addStroke(main, Theme.Accent, 1.4, 0.25), "Color", "Accent")
+
+    local mainScale = Instance.new("UIScale")
+    mainScale.Scale = Config.UIScale
+    mainScale.Parent = main
+    UI.main = main
+    UI.mainScale = mainScale
+
+    local bgLayer = Instance.new("Frame")
+    bgLayer.Size = UDim2.new(1, 0, 1, 0)
+    bgLayer.BackgroundTransparency = 1
+    bgLayer.ClipsDescendants = true
+    bgLayer.ZIndex = 1
+    bgLayer.Parent = main
+
+    local function makeOrb(size, xScale, yScale, role, trans)
+        local orb = Instance.new("Frame")
+        orb.Size = UDim2.new(0, size, 0, size)
+        orb.Position = UDim2.new(xScale, -size / 2, yScale, -size / 2)
+        orb.BackgroundTransparency = trans
+        orb.BorderSizePixel = 0
+        orb.ZIndex = 1
+        orb.Parent = bgLayer
+        addCorner(orb, size)
+        bindTheme(orb, "BackgroundColor3", role)
+        return orb
+    end
+
+    local orb1 = makeOrb(280, 0.14, 0.22, "AccentDark", 0.86)
+    local orb2 = makeOrb(320, 0.86, 0.80, "Accent", 0.88)
+    local orb3 = makeOrb(210, 0.60, 0.16, "AccentGlow", 0.90)
+
+    local particles = {}
+    for i = 1, 22 do
+        local sz = math.random(2, 4)
+        local p = Instance.new("Frame")
+        p.Size = UDim2.new(0, sz, 0, sz)
+        p.BackgroundTransparency = math.random(35, 72) / 100
+        p.BorderSizePixel = 0
+        p.ZIndex = 1
+        p.Parent = bgLayer
+        addCorner(p, sz)
+        bindTheme(p, "BackgroundColor3", (i % 3 == 0) and "AccentGlow" or "Accent")
+        table.insert(particles, {
+            frame = p, x = math.random(), y = math.random(),
+            vx = (math.random(-10, 10) / 1000) * 0.5,
+            vy = -(math.random(8, 20) / 1000) * 0.6,
+        })
+    end
+
+    local frameAcc, frameCnt = 0, 0
+    trackConn(RunService.RenderStepped:Connect(function(dt)
+        if not State.running then return end
+        frameAcc += dt
+        frameCnt += 1
+        if frameAcc >= 0.5 then
+            State.fps = math.floor((frameCnt / frameAcc) + 0.5)
+            frameAcc, frameCnt = 0, 0
+        end
+
+        bgLayer.Visible = (Config.BgMode ~= "Off")
+        if Config.BgMode == "Off" or not State.menuOpen or not main.Visible then return end
+        local t = os.clock()
+        orb1.Position = UDim2.new(0.14 + math.sin(t * 0.42) * 0.05, -140, 0.22 + math.cos(t * 0.34) * 0.05, -140)
+        orb2.Position = UDim2.new(0.86 + math.cos(t * 0.38) * 0.05, -160, 0.80 + math.sin(t * 0.28) * 0.05, -160)
+        orb3.Position = UDim2.new(0.60 + math.sin(t * 0.50) * 0.04, -105, 0.16 + math.cos(t * 0.45) * 0.04, -105)
+
+        local showStars = (Config.BgMode == "Full")
+        for _, p in ipairs(particles) do
+            p.frame.Visible = showStars
+            if showStars then
+                p.x = (p.x + p.vx * dt) % 1
+                p.y = (p.y + p.vy * dt) % 1
+                p.frame.Position = UDim2.new(p.x, 0, p.y, 0)
+            end
+        end
+    end))
+
+    local topLine = Instance.new("Frame")
+    topLine.Size = UDim2.new(1, 0, 0, 2)
+    topLine.BorderSizePixel = 0
+    topLine.ZIndex = 10
+    topLine.Parent = main
+    bindTheme(topLine, "BackgroundColor3", "Accent")
+end
+
+local function setMenuOpen(state)
+    State.menuOpen = state
+    State.menuAnimGen += 1
+    local gen = State.menuAnimGen
+
+    if UI.pillStroke then
+        tween(UI.pillStroke, TweenInfo.new(0.15), {
+            Color = State.menuOpen and Theme.Accent or Theme.Stroke,
+        })
+    end
+
+    if State.menuOpen then
+        UI.main.Visible = true
+        UI.mainScale.Scale = Config.UIScale * 0.94
+        tween(UI.mainScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = Config.UIScale })
+    else
+        local t = tween(UI.mainScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = Config.UIScale * 0.94 })
+        t.Completed:Connect(function()
+            if State.menuAnimGen == gen and not State.menuOpen then UI.main.Visible = false end
+        end)
+    end
+end
+
+--// Floating Top-Center Pill
+do
+    local pill = Instance.new("Frame")
+    pill.Size = UDim2.new(0, 240, 0, 34)
+    pill.Position = UDim2.new(0.5, -120, 0, 10)
+    pill.BackgroundTransparency = 0.05
+    pill.Active = true
+    pill.ZIndex = 30
+    pill.Parent = screenGui
+    addCorner(pill, 10)
+    bindTheme(pill, "BackgroundColor3", "Bg")
+    UI.pillStroke = bindTheme(addStroke(pill, Theme.Accent, 1.2, 0.15), "Color", "Accent")
+
+    local mainBtn = Instance.new("TextButton")
+    mainBtn.Size = UDim2.new(1, -96, 1, 0)
+    mainBtn.Position = UDim2.new(0, 10, 0, 0)
+    mainBtn.BackgroundTransparency = 1
+    mainBtn.RichText = true
+    mainBtn.Text = "⚡ <font color='#FFFFFF'><b>QUANTUM</b></font> <font color='#C084FC'><b>v5</b></font>"
+    mainBtn.Font = Enum.Font.GothamBlack
+    mainBtn.TextSize = 12
+    mainBtn.TextXAlignment = Enum.TextXAlignment.Left
+    mainBtn.ZIndex = 31
+    mainBtn.Parent = pill
+    UI.pillMainBtn = mainBtn
+
+    local cmdBtn = Instance.new("TextButton")
+    cmdBtn.Size = UDim2.new(0, 26, 0, 22)
+    cmdBtn.Position = UDim2.new(1, -94, 0.5, -11)
+    cmdBtn.Text = "⌘"
+    cmdBtn.TextColor3 = Theme.TextPrimary
+    cmdBtn.Font = Enum.Font.GothamBold
+    cmdBtn.TextSize = 12
+    cmdBtn.AutoButtonColor = false
+    cmdBtn.ZIndex = 31
+    cmdBtn.Parent = pill
+    addCorner(cmdBtn, 6)
+    bindTheme(cmdBtn, "BackgroundColor3", "Card")
+    trackConn(cmdBtn.MouseButton1Click:Connect(function()
+        if UI.toggleCommandPalette then UI.toggleCommandPalette() end
+    end))
+
+    local rareBadge = Instance.new("TextLabel")
+    rareBadge.Size = UDim2.new(0, 24, 0, 22)
+    rareBadge.Position = UDim2.new(1, -64, 0.5, -11)
+    rareBadge.Text = "0"
+    rareBadge.TextColor3 = Theme.TextMuted
+    rareBadge.Font = Enum.Font.GothamBold
+    rareBadge.TextSize = 11
+    rareBadge.ZIndex = 31
+    rareBadge.Parent = pill
+    addCorner(rareBadge, 6)
+    bindTheme(rareBadge, "BackgroundColor3", "Card")
+    UI.pillRareBadge = rareBadge
+
+    local dropBtn = Instance.new("TextButton")
+    dropBtn.Size = UDim2.new(0, 28, 0, 22)
+    dropBtn.Position = UDim2.new(1, -34, 0.5, -11)
+    dropBtn.Text = "▾"
+    dropBtn.Font = Enum.Font.GothamBold
+    dropBtn.TextSize = 13
+    dropBtn.AutoButtonColor = false
+    dropBtn.ZIndex = 31
+    dropBtn.Parent = pill
+    addCorner(dropBtn, 6)
+    bindTheme(dropBtn, "BackgroundColor3", "Card")
+    bindTheme(dropBtn, "TextColor3", "AccentGlow")
+
+    local menu = Instance.new("Frame")
+    menu.Size = UDim2.new(1, 0, 0, 238)
+    menu.Position = UDim2.new(0, 0, 1, 6)
+    menu.Visible = false
+    menu.ZIndex = 35
+    menu.Parent = pill
+    addCorner(menu, 10)
+    bindTheme(menu, "BackgroundColor3", "Sidebar")
+    bindTheme(addStroke(menu, Theme.Accent, 1, 0.25), "Color", "Accent")
+    local pad = Instance.new("UIPadding", menu)
+    pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight = UDim.new(0,5), UDim.new(0,5), UDim.new(0,5), UDim.new(0,5)
+    Instance.new("UIListLayout", menu).Padding = UDim.new(0, 4)
+
+    local function makeItem(label, color, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, 0, 0, 29)
+        b.Text = "  " .. label
+        b.TextColor3 = color or Theme.TextPrimary
+        b.Font = Enum.Font.GothamSemibold
+        b.TextSize = 11
+        b.TextXAlignment = Enum.TextXAlignment.Left
+        b.AutoButtonColor = false
+        b.ZIndex = 36
+        b.Parent = menu
+        addCorner(b, 6)
+        bindTheme(b, "BackgroundColor3", "Card")
+        trackConn(b.MouseEnter:Connect(function() tween(b, TweenInfo.new(0.1), { BackgroundColor3 = Theme.CardHover }) end))
+        trackConn(b.MouseLeave:Connect(function() tween(b, TweenInfo.new(0.1), { BackgroundColor3 = Theme.Card }) end))
+        trackConn(b.MouseButton1Click:Connect(function()
+            menu.Visible = false
+            dropBtn.Text = "▾"
+            cb()
+        end))
+        return b
+    end
+
+    local toggleItem = makeItem("Close Menu", Theme.TextPrimary, function() setMenuOpen(not State.menuOpen) end)
+    makeItem("⌘  Command Center (Ctrl+K)", Theme.AccentGlow, function() if UI.toggleCommandPalette then UI.toggleCommandPalette() end end)
+    makeItem("🛑  STOP Auto Farm", Theme.Danger, function() Farm.stop(false) end)
+    makeItem("💎  TP Best Rare Car", Theme.AccentGlow, function()
+        local best = findBestRareCar(false)
+        if best then safeTeleport(best:GetPivot().Position, true)
+        else notify("INFO", "QUANTUM HUB", "No rare cars currently spawned", false) end
+    end)
+    makeItem("🔄  Server Hop", Theme.TextPrimary, function() serverHop(false) end)
+    makeItem("↩  Rejoin Server", Theme.TextPrimary, function() rejoinServer() end)
+    makeItem("✕  Unload Quantum Hub", Theme.Danger, function() if UI.cleanup then UI.cleanup() end end)
+
+    trackConn(mainBtn.MouseButton1Click:Connect(function() setMenuOpen(not State.menuOpen) end))
+    trackConn(dropBtn.MouseButton1Click:Connect(function()
+        toggleItem.Text = State.menuOpen and "  Close Menu" or "  Open Menu"
+        menu.Visible = not menu.Visible
+        dropBtn.Text = menu.Visible and "▴" or "▾"
+    end))
+
+    local dragging, dragStart, startPos = false, nil, nil
+    trackConn(pill.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging, dragStart, startPos = true, input.Position, pill.Position
+        end
+    end))
+    trackConn(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
+    end))
+    trackConn(UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - dragStart
+            pill.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+end
+
+--// Left Sidebar (User Profile + Live FPS History Graph)
+do
+    local sidebar = Instance.new("Frame")
+    sidebar.Size = UDim2.new(0, 220, 1, -18)
+    sidebar.Position = UDim2.new(0, 8, 0, 10)
+    sidebar.ZIndex = 2
+    sidebar.Parent = UI.main
+    addCorner(sidebar, 12)
+    bindTheme(sidebar, "BackgroundColor3", "Sidebar")
+    bindGlass(sidebar, 0.02)
+    bindTheme(addStroke(sidebar, Theme.Stroke, 1, 0.15), "Color", "Stroke")
+    UI.sidebar = sidebar
+
+    local full = Instance.new("Frame")
+    full.Size = UDim2.new(1, 0, 1, 0)
+    full.BackgroundTransparency = 1
+    full.ZIndex = 3
+    full.Parent = sidebar
+    UI.sidebarFullContent = full
+
+    local compact = Instance.new("Frame")
+    compact.Size = UDim2.new(1, 0, 1, 0)
+    compact.BackgroundTransparency = 1
+    compact.Visible = false
+    compact.ZIndex = 3
+    compact.Parent = sidebar
+    UI.sidebarCompactContent = compact
+
+    local cLogo = Instance.new("TextLabel")
+    cLogo.Size = UDim2.new(1, 0, 0, 44)
+    cLogo.BackgroundTransparency = 1
+    cLogo.Text = "⚡"
+    cLogo.TextSize = 22
+    cLogo.ZIndex = 4
+    cLogo.Parent = compact
+
+    local cAvatar = Instance.new("ImageLabel")
+    cAvatar.Size = UDim2.new(0, 40, 0, 40)
+    cAvatar.Position = UDim2.new(0.5, -20, 0, 54)
+    cAvatar.BackgroundTransparency = 1
+    cAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+    cAvatar.ZIndex = 4
+    cAvatar.Parent = compact
+    addCorner(cAvatar, 20)
+    bindTheme(addStroke(cAvatar, Theme.Accent, 2, 0), "Color", "Accent")
+
+    local expandBtn = Instance.new("TextButton")
+    expandBtn.Size = UDim2.new(0, 40, 0, 32)
+    expandBtn.Position = UDim2.new(0.5, -20, 1, -44)
+    expandBtn.Text = "»"
+    expandBtn.TextColor3 = Theme.TextPrimary
+    expandBtn.Font = Enum.Font.GothamBold
+    expandBtn.TextSize = 16
+    expandBtn.AutoButtonColor = false
+    expandBtn.ZIndex = 4
+    expandBtn.Parent = compact
+    addCorner(expandBtn, 8)
+    bindTheme(expandBtn, "BackgroundColor3", "Card")
+    trackConn(expandBtn.MouseButton1Click:Connect(function()
+        Config.CompactSidebar = false
+        applySidebarMode()
+        if UI.controlSync.CompactSidebar then UI.controlSync.CompactSidebar() end
+        saveConfig()
+    end))
+
+    local sideLogo = Instance.new("TextLabel")
+    sideLogo.Size = UDim2.new(1, 0, 0, 36)
+    sideLogo.Position = UDim2.new(0, 0, 0, 6)
+    sideLogo.BackgroundTransparency = 1
+    sideLogo.RichText = true
+    sideLogo.Text = "⚡ <font color='#FFFFFF'><b>Q</b></font><font color='#C084FC'><b>H</b></font> <font color='#948AB6' size='12'>v5.0</font>"
+    sideLogo.Font = Enum.Font.GothamBlack
+    sideLogo.TextSize = 21
+    sideLogo.ZIndex = 4
+    sideLogo.Parent = full
+    UI.sideLogo = sideLogo
+
+    local ring = Instance.new("Frame")
+    ring.Size = UDim2.new(0, 68, 0, 68)
+    ring.Position = UDim2.new(0.5, -34, 0, 48)
+    ring.ZIndex = 4
+    ring.Parent = full
+    addCorner(ring, 34)
+    bindTheme(ring, "BackgroundColor3", "Card")
+    bindTheme(addStroke(ring, Theme.Accent, 2.2, 0), "Color", "Accent")
+
+    local img = Instance.new("ImageLabel")
+    img.Size = UDim2.new(1, -4, 1, -4)
+    img.Position = UDim2.new(0, 2, 0, 2)
+    img.BackgroundTransparency = 1
+    img.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+    img.ZIndex = 5
+    img.Parent = ring
+    addCorner(img, 32)
+
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.new(0, 14, 0, 14)
+    dot.Position = UDim2.new(1, -15, 1, -15)
+    dot.BackgroundColor3 = Theme.Green
+    dot.ZIndex = 6
+    dot.Parent = ring
+    addCorner(dot, 7)
+    bindTheme(addStroke(dot, Theme.Sidebar, 2, 0), "Color", "Sidebar")
+
+    local disp = Instance.new("TextLabel")
+    disp.Size = UDim2.new(1, -16, 0, 18)
+    disp.Position = UDim2.new(0, 8, 0, 122)
+    disp.BackgroundTransparency = 1
+    disp.Text = player.DisplayName:upper()
+    disp.TextColor3 = Theme.TextPrimary
+    disp.Font = Enum.Font.GothamBlack
+    disp.TextSize = 12
+    disp.TextTruncate = Enum.TextTruncate.AtEnd
+    disp.ZIndex = 4
+    disp.Parent = full
+
+    local handle = Instance.new("TextLabel")
+    handle.Size = UDim2.new(1, -16, 0, 14)
+    handle.Position = UDim2.new(0, 8, 0, 140)
+    handle.BackgroundTransparency = 1
+    handle.Text = "@" .. player.Name
+    handle.TextColor3 = Theme.TextMuted
+    handle.Font = Enum.Font.GothamMedium
+    handle.TextSize = 10
+    handle.ZIndex = 4
+    handle.Parent = full
+
+    local function makeSideCard(yPos, icon, label, value, valColor, bindRole)
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, -20, 0, 38)
+        card.Position = UDim2.new(0, 10, 0, yPos)
+        card.ZIndex = 4
+        card.Parent = full
+        addCorner(card, 8)
+        bindTheme(card, "BackgroundColor3", "Card")
+        bindGlass(card, 0)
+        bindTheme(addStroke(card, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+        local ico = Instance.new("TextLabel")
+        ico.Size = UDim2.new(0, 26, 1, 0)
+        ico.Position = UDim2.new(0, 8, 0, 0)
+        ico.BackgroundTransparency = 1
+        ico.Text = icon
+        ico.TextSize = 14
+        ico.ZIndex = 5
+        ico.Parent = card
+
+        local k = Instance.new("TextLabel")
+        k.Size = UDim2.new(1, -40, 0, 13)
+        k.Position = UDim2.new(0, 36, 0, 5)
+        k.BackgroundTransparency = 1
+        k.Text = label
+        k.TextColor3 = Theme.TextMuted
+        k.Font = Enum.Font.GothamMedium
+        k.TextSize = 10
+        k.TextXAlignment = Enum.TextXAlignment.Left
+        k.ZIndex = 5
+        k.Parent = card
+
+        local v = Instance.new("TextLabel")
+        v.Size = UDim2.new(1, -40, 0, 15)
+        v.Position = UDim2.new(0, 36, 0, 18)
+        v.BackgroundTransparency = 1
+        v.Text = value
+        v.TextColor3 = valColor or Theme.TextPrimary
+        v.Font = Enum.Font.GothamBold
+        v.TextSize = 11
+        v.TextXAlignment = Enum.TextXAlignment.Left
+        v.TextTruncate = Enum.TextTruncate.AtEnd
+        v.ZIndex = 5
+        v.Parent = card
+        if bindRole then bindTheme(v, "TextColor3", bindRole) end
+        return v
+    end
+
+    UI.sideGoldVal = makeSideCard(162, "💰", "Est. Gold", "0 G", Theme.Green)
+    UI.sidePerfVal = makeSideCard(206, "⚡", "Performance", "60 FPS • -- ms", Theme.TextPrimary)
+    UI.sideStatsVal = makeSideCard(250, "📊", "Session Stats", "0 Rares • 0 TPs", Theme.AccentGlow, "AccentGlow")
+
+    -- Live 12-Bar FPS History Mini-Graph
+    local graphCard = Instance.new("Frame")
+    graphCard.Size = UDim2.new(1, -20, 0, 62)
+    graphCard.Position = UDim2.new(0, 10, 0, 294)
+    graphCard.ZIndex = 4
+    graphCard.Parent = full
+    addCorner(graphCard, 8)
+    bindTheme(graphCard, "BackgroundColor3", "Card")
+    bindGlass(graphCard, 0)
+    bindTheme(addStroke(graphCard, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+    local gLbl = Instance.new("TextLabel")
+    gLbl.Size = UDim2.new(1, -16, 0, 14)
+    gLbl.Position = UDim2.new(0, 8, 0, 5)
+    gLbl.BackgroundTransparency = 1
+    gLbl.Text = "FPS HISTORY"
+    gLbl.TextColor3 = Theme.TextMuted
+    gLbl.Font = Enum.Font.GothamBold
+    gLbl.TextSize = 9
+    gLbl.TextXAlignment = Enum.TextXAlignment.Left
+    gLbl.ZIndex = 5
+    gLbl.Parent = graphCard
+
+    UI.fpsBars = {}
+    for i = 1, 12 do
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.new(0, 10, 0, 28)
+        bar.Position = UDim2.new(0, 10 + ((i - 1) * 15), 1, -34)
+        bar.BorderSizePixel = 0
+        bar.ZIndex = 5
+        bar.Parent = graphCard
+        addCorner(bar, 3)
+        bindTheme(bar, "BackgroundColor3", "Accent")
+        UI.fpsBars[i] = bar
+    end
+
+    local sessionLbl = Instance.new("TextLabel")
+    sessionLbl.Size = UDim2.new(0.5, -12, 0, 32)
+    sessionLbl.Position = UDim2.new(0, 12, 0, 366)
+    sessionLbl.BackgroundTransparency = 1
+    sessionLbl.RichText = true
+    sessionLbl.Text = "<font color='#948AB6'>⏱ Session</font>\n<b>00:00</b>"
+    sessionLbl.TextColor3 = Theme.TextPrimary
+    sessionLbl.Font = Enum.Font.GothamBold
+    sessionLbl.TextSize = 11
+    sessionLbl.TextXAlignment = Enum.TextXAlignment.Left
+    sessionLbl.ZIndex = 4
+    sessionLbl.Parent = full
+    UI.sessionLbl = sessionLbl
+
+    local memLbl = Instance.new("TextLabel")
+    memLbl.Size = UDim2.new(0.5, -12, 0, 32)
+    memLbl.Position = UDim2.new(0.5, 4, 0, 366)
+    memLbl.BackgroundTransparency = 1
+    memLbl.RichText = true
+    memLbl.Text = "<font color='#948AB6'>🧠 Memory</font>\n<font color='#22C55E'><b>-- MB</b></font>"
+    memLbl.TextColor3 = Theme.Green
+    memLbl.Font = Enum.Font.GothamBold
+    memLbl.TextSize = 11
+    memLbl.TextXAlignment = Enum.TextXAlignment.Left
+    memLbl.ZIndex = 4
+    memLbl.Parent = full
+    UI.memLbl = memLbl
+
+    local statusCard = Instance.new("Frame")
+    statusCard.Size = UDim2.new(1, -20, 0, 44)
+    statusCard.Position = UDim2.new(0, 10, 1, -52)
+    statusCard.BackgroundColor3 = Theme.GreenBg
+    statusCard.ZIndex = 4
+    statusCard.Parent = full
+    addCorner(statusCard, 9)
+    addStroke(statusCard, Theme.Green, 1, 0.25)
+
+    local sDot = Instance.new("Frame")
+    sDot.Size = UDim2.new(0, 8, 0, 8)
+    sDot.Position = UDim2.new(0, 12, 0.5, -4)
+    sDot.BackgroundColor3 = Theme.Green
+    sDot.BorderSizePixel = 0
+    sDot.ZIndex = 5
+    sDot.Parent = statusCard
+    addCorner(sDot, 8)
+
+    local sTitle = Instance.new("TextLabel")
+    sTitle.Size = UDim2.new(1, -30, 0, 16)
+    sTitle.Position = UDim2.new(0, 26, 0, 6)
+    sTitle.BackgroundTransparency = 1
+    sTitle.Text = "Connected to Quantum Hub"
+    sTitle.TextColor3 = Theme.Green
+    sTitle.Font = Enum.Font.GothamBold
+    sTitle.TextSize = 10
+    sTitle.TextXAlignment = Enum.TextXAlignment.Left
+    sTitle.ZIndex = 5
+    sTitle.Parent = statusCard
+
+    local sSub = Instance.new("TextLabel")
+    sSub.Size = UDim2.new(1, -30, 0, 14)
+    sSub.Position = UDim2.new(0, 26, 0, 23)
+    sSub.BackgroundTransparency = 1
+    sSub.Text = "Evolution v5.0 • Active"
+    sSub.TextColor3 = Theme.TextMuted
+    sSub.Font = Enum.Font.GothamMedium
+    sSub.TextSize = 10
+    sSub.TextXAlignment = Enum.TextXAlignment.Left
+    sSub.ZIndex = 5
+    sSub.Parent = statusCard
+end
+
+--// Right Area Shell + 7-Tab Navigation
+do
+    local rightArea = Instance.new("Frame")
+    rightArea.Size = UDim2.new(1, -244, 1, -18)
+    rightArea.Position = UDim2.new(0, 236, 0, 10)
+    rightArea.BackgroundTransparency = 1
+    rightArea.ZIndex = 2
+    rightArea.Parent = UI.main
+    UI.rightArea = rightArea
+
+    local topHeader = Instance.new("Frame")
+    topHeader.Size = UDim2.new(1, 0, 0, 48)
+    topHeader.BackgroundTransparency = 1
+    topHeader.ZIndex = 3
+    topHeader.Parent = rightArea
+
+    local mainTitle = Instance.new("TextLabel")
+    mainTitle.Size = UDim2.new(1, -160, 0, 26)
+    mainTitle.Position = UDim2.new(0, 0, 0, 2)
+    mainTitle.BackgroundTransparency = 1
+    mainTitle.RichText = true
+    mainTitle.Text = "⚡ <font color='#FFFFFF'><b>QUANTUM</b></font> <font color='#C084FC'><b>HUB v5.0</b></font>"
+    mainTitle.Font = Enum.Font.GothamBlack
+    mainTitle.TextSize = 20
+    mainTitle.TextXAlignment = Enum.TextXAlignment.Left
+    mainTitle.ZIndex = 3
+    mainTitle.Parent = topHeader
+    UI.mainTitle = mainTitle
+
+    local mainSub = Instance.new("TextLabel")
+    mainSub.Size = UDim2.new(1, -160, 0, 14)
+    mainSub.Position = UDim2.new(0, 2, 0, 29)
+    mainSub.BackgroundTransparency = 1
+    mainSub.Text = "—  PREMIUM DASHBOARD EVOLUTION  —"
+    mainSub.TextColor3 = Theme.TextMuted
+    mainSub.Font = Enum.Font.GothamBold
+    mainSub.TextSize = 10
+    mainSub.TextXAlignment = Enum.TextXAlignment.Left
+    mainSub.ZIndex = 3
+    mainSub.Parent = topHeader
+
+    local searchOpenBtn = Instance.new("TextButton")
+    searchOpenBtn.Size = UDim2.new(0, 82, 0, 30)
+    searchOpenBtn.Position = UDim2.new(1, -156, 0, 4)
+    searchOpenBtn.Text = "⌘ Ctrl+K"
+    searchOpenBtn.TextColor3 = Theme.TextMuted
+    searchOpenBtn.Font = Enum.Font.GothamBold
+    searchOpenBtn.TextSize = 11
+    searchOpenBtn.AutoButtonColor = false
+    searchOpenBtn.ZIndex = 4
+    searchOpenBtn.Parent = topHeader
+    addCorner(searchOpenBtn, 8)
+    bindTheme(searchOpenBtn, "BackgroundColor3", "Card")
+    bindTheme(addStroke(searchOpenBtn, Theme.Stroke, 1, 0.25), "Color", "Stroke")
+    trackConn(searchOpenBtn.MouseButton1Click:Connect(function()
+        if UI.toggleCommandPalette then UI.toggleCommandPalette() end
+    end))
+
+    local winCtrlPill = Instance.new("Frame")
+    winCtrlPill.Size = UDim2.new(0, 68, 0, 30)
+    winCtrlPill.Position = UDim2.new(1, -68, 0, 4)
+    winCtrlPill.ZIndex = 3
+    winCtrlPill.Parent = topHeader
+    addCorner(winCtrlPill, 8)
+    bindTheme(winCtrlPill, "BackgroundColor3", "Card")
+    bindTheme(addStroke(winCtrlPill, Theme.Stroke, 1, 0.25), "Color", "Stroke")
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0.5, 0, 1, 0)
+    minBtn.BackgroundTransparency = 1
+    minBtn.Text = "—"
+    minBtn.TextColor3 = Theme.TextMuted
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.TextSize = 12
+    minBtn.ZIndex = 4
+    minBtn.Parent = winCtrlPill
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0.5, 0, 1, 0)
+    closeBtn.Position = UDim2.new(0.5, 0, 0, 0)
+    closeBtn.BackgroundTransparency = 1
+    closeBtn.Text = "✕"
+    closeBtn.TextColor3 = Theme.Danger
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.TextSize = 13
+    closeBtn.ZIndex = 4
+    closeBtn.Parent = winCtrlPill
+    UI.closeBtn = closeBtn
+
+    trackConn(minBtn.MouseButton1Click:Connect(function() setMenuOpen(false) end))
+
+    local dragging, dragStart, startPos = false, nil, nil
+    local function bindDrag(target)
+        trackConn(target.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging, dragStart, startPos = true, input.Position, UI.main.Position
+            end
+        end))
+    end
+    bindDrag(topHeader)
+    bindDrag(UI.sideLogo)
+    trackConn(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
+    end))
+    trackConn(UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - dragStart
+            UI.main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+
+    local bannerBar = Instance.new("Frame")
+    bannerBar.Size = UDim2.new(1, 0, 0, 32)
+    bannerBar.Position = UDim2.new(0, 0, 0, 52)
+    bannerBar.ZIndex = 3
+    bannerBar.Parent = rightArea
+    addCorner(bannerBar, 9)
+    bindTheme(bannerBar, "BackgroundColor3", "Card")
+    bindGlass(bannerBar, 0.02)
+    bindTheme(addStroke(bannerBar, Theme.Accent, 1.2, 0.2), "Color", "Accent")
+
+    local bannerLbl = Instance.new("TextLabel")
+    bannerLbl.Size = UDim2.new(1, -24, 1, 0)
+    bannerLbl.Position = UDim2.new(0, 12, 0, 0)
+    bannerLbl.BackgroundTransparency = 1
+    bannerLbl.RichText = true
+    bannerLbl.Text = "🕒 <font color='#C084FC'><b>RESPAWN IN:</b></font> --s   •   <font color='#22C55E'><b>RARE CARS:</b></font> 0   •   <b>60 FPS</b>"
+    bannerLbl.TextColor3 = Theme.TextPrimary
+    bannerLbl.Font = Enum.Font.GothamBold
+    bannerLbl.TextSize = 11
+    bannerLbl.TextXAlignment = Enum.TextXAlignment.Left
+    bannerLbl.ZIndex = 4
+    bannerLbl.Parent = bannerBar
+    UI.bannerLbl = bannerLbl
+
+    local tabBar = Instance.new("Frame")
+    tabBar.Size = UDim2.new(1, 0, 0, 30)
+    tabBar.Position = UDim2.new(0, 0, 0, 92)
+    tabBar.BackgroundTransparency = 1
+    tabBar.ZIndex = 3
+    tabBar.Parent = rightArea
+    local tl = Instance.new("UIListLayout", tabBar)
+    tl.FillDirection = Enum.FillDirection.Horizontal
+    tl.Padding = UDim.new(0, 4)
+
+    local contentCard = Instance.new("Frame")
+    contentCard.Size = UDim2.new(1, 0, 1, -152)
+    contentCard.Position = UDim2.new(0, 0, 0, 130)
+    contentCard.ZIndex = 3
+    contentCard.Parent = rightArea
+    addCorner(contentCard, 12)
+    bindTheme(contentCard, "BackgroundColor3", "Card")
+    bindGlass(contentCard, 0.02)
+    bindTheme(addStroke(contentCard, Theme.Accent, 1.2, 0.25), "Color", "Accent")
+
+    local bottomFooter = Instance.new("TextLabel")
+    bottomFooter.Size = UDim2.new(1, 0, 0, 16)
+    bottomFooter.Position = UDim2.new(0, 0, 1, -16)
+    bottomFooter.BackgroundTransparency = 1
+    bottomFooter.Text = "⚡ INS Toggle   |   ⌘ Ctrl+K Command Center   |   🛡️ N No-Clip   |   CTRL+LMB Click TP"
+    bottomFooter.TextColor3 = Theme.TextMuted
+    bottomFooter.Font = Enum.Font.GothamMedium
+    bottomFooter.TextSize = 10
+    bottomFooter.ZIndex = 3
+    bottomFooter.Parent = rightArea
+
+    local function makePage(isScroll)
+        local p = Instance.new(isScroll and "ScrollingFrame" or "Frame")
+        p.Size = UDim2.new(1, -24, 1, -20)
+        p.Position = UDim2.new(0, 12, 0, 10)
+        p.BackgroundTransparency = 1
+        p.Visible = false
+        p.ZIndex = 4
+        if isScroll then
+            p.BorderSizePixel = 0
+            p.CanvasSize = UDim2.new(0, 0, 0, 0)
+            p.AutomaticCanvasSize = Enum.AutomaticSize.Y
+            p.ScrollBarThickness = 3
+            bindTheme(p, "ScrollBarImageColor3", "Accent")
+        end
+        p.Parent = contentCard
+        return p
+    end
+
+    UI.homePage     = makePage(true)
+    UI.farmPage     = makePage(true)
+    UI.tpPage       = makePage(false)
+    UI.carsPage     = makePage(false)
+    UI.espPage      = makePage(true)
+    UI.actPage      = makePage(false)
+    UI.settingsPage = makePage(true)
+    UI.homePage.Visible = true
+
+    Instance.new("UIListLayout", UI.homePage).Padding = UDim.new(0, 8)
+    Instance.new("UIListLayout", UI.farmPage).Padding = UDim.new(0, 7)
+    Instance.new("UIListLayout", UI.espPage).Padding = UDim.new(0, 6)
+    Instance.new("UIListLayout", UI.settingsPage).Padding = UDim.new(0, 6)
+
+    local tabs = {}
+    local function makeTabBtn(id, label)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1/7, -4, 1, 0)
+        b.Text = label
+        b.TextColor3 = Theme.TextMuted
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 10
+        b.AutoButtonColor = false
+        b.ZIndex = 4
+        b.Parent = tabBar
+        addCorner(b, 8)
+        tabs[id] = { btn = b, stroke = addStroke(b, Theme.Stroke, 1, 0.3), baseLabel = label }
+        return b
+    end
+
+    UI.updateUnreadBadge = function()
+        local t = tabs["ACT"]
+        if not t then return end
+        if State.unreadCount > 0 then
+            t.btn.Text = "📋 (" .. tostring(math.min(State.unreadCount, 99)) .. ")"
+        else
+            t.btn.Text = t.baseLabel
+        end
+    end
+
+    UI.switchTab = function(activeId)
+        State.activeTab = activeId
+        UI.homePage.Visible     = (activeId == "HOME")
+        UI.farmPage.Visible     = (activeId == "FARM")
+        UI.tpPage.Visible       = (activeId == "TP")
+        UI.carsPage.Visible     = (activeId == "CARS")
+        UI.espPage.Visible      = (activeId == "ESP")
+        UI.actPage.Visible      = (activeId == "ACT")
+        UI.settingsPage.Visible = (activeId == "SET")
+
+        if activeId == "ACT" then
+            State.unreadCount = 0
+            UI.updateUnreadBadge()
+            if UI.refreshActivity then UI.refreshActivity() end
+        end
+        if UI.dropFrame and UI.dropFrame.Visible then
+            UI.dropFrame.Visible = false
+            if UI.dropArrow then UI.dropArrow.Text = "▾" end
+        end
+        if activeId == "CARS" and UI.rebuildVehicleList then UI.rebuildVehicleList() end
+        if UI.refreshTabs then UI.refreshTabs() end
+    end
+
+    UI.refreshTabs = function()
+        for id, data in pairs(tabs) do
+            local on = (id == State.activeTab)
+            tween(data.btn, TweenInfo.new(0.15), {
+                BackgroundColor3 = on and Theme.AccentDark or Theme.Card,
+                TextColor3 = on and Color3.new(1, 1, 1) or Theme.TextMuted,
+            })
+            tween(data.stroke, TweenInfo.new(0.15), {
+                Color = on and Theme.AccentGlow or Theme.Stroke,
+            })
+        end
+    end
+
+    trackConn(makeTabBtn("HOME", "🏠 Home").MouseButton1Click:Connect(function() UI.switchTab("HOME") end))
+    trackConn(makeTabBtn("FARM", "🤖 Farm").MouseButton1Click:Connect(function() UI.switchTab("FARM") end))
+    trackConn(makeTabBtn("TP",   "🚀 TP").MouseButton1Click:Connect(function() UI.switchTab("TP") end))
+    trackConn(makeTabBtn("CARS", "🚙 Cars").MouseButton1Click:Connect(function() UI.switchTab("CARS") end))
+    trackConn(makeTabBtn("ESP",  "👁 ESP").MouseButton1Click:Connect(function() UI.switchTab("ESP") end))
+    trackConn(makeTabBtn("ACT",  "📋 Logs").MouseButton1Click:Connect(function() UI.switchTab("ACT") end))
+    trackConn(makeTabBtn("SET",  "⚙ Set").MouseButton1Click:Connect(function() UI.switchTab("SET") end))
+    UI.switchTab("HOME")
+end
+
+--// Reusable Component Builders
+local function makeActionBtn(parent, pos, size, role, text, skipTrack)
+    local btn = Instance.new("TextButton")
+    btn.Size = size
+    btn.Position = pos
+    btn.Text = text
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.AutoButtonColor = false
+    btn.ZIndex = 5
+    btn.Parent = parent
+    addCorner(btn, 9)
+
+    local function regConn(c)
+        if not skipTrack then trackConn(c) end
+    end
+
+    if role == "Green" then
+        btn.BackgroundColor3 = Theme.GreenDark
+        regConn(btn.MouseEnter:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.Green }) end))
+        regConn(btn.MouseLeave:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.GreenDark }) end))
+    elseif role == "Danger" then
+        btn.BackgroundColor3 = Theme.DangerDark
+        regConn(btn.MouseEnter:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.Danger }) end))
+        regConn(btn.MouseLeave:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.DangerDark }) end))
+    elseif role == "Neutral" then
+        if skipTrack then
+            btn.BackgroundColor3 = Theme.InputBg
+            addStroke(btn, Theme.Stroke, 1, 0.3)
+        else
+            bindTheme(btn, "BackgroundColor3", "InputBg")
+            bindTheme(addStroke(btn, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+        end
+        regConn(btn.MouseEnter:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.CardHover }) end))
+        regConn(btn.MouseLeave:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.InputBg }) end))
+    else
+        if skipTrack then
+            btn.BackgroundColor3 = Theme.AccentDark
+        else
+            bindTheme(btn, "BackgroundColor3", "AccentDark")
+        end
+        regConn(btn.MouseEnter:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.Accent }) end))
+        regConn(btn.MouseLeave:Connect(function() tween(btn, TweenInfo.new(0.14), { BackgroundColor3 = Theme.AccentDark }) end))
+    end
+    return btn
+end
+
+local function makeToggleCard(parent, title, subtitle, initialState, onToggle, yPosOverride, syncKey)
+    local card = Instance.new("TextButton")
+    card.Size = UDim2.new(1, -4, 0, subtitle and 42 or 36)
+    if yPosOverride then
+        card.Position = UDim2.new(0, 0, 0, yPosOverride)
+        card.Size = UDim2.new(1, 0, 0, subtitle and 42 or 36)
+    end
+    card.Text = ""
+    card.AutoButtonColor = false
+    card.ZIndex = 5
+    card.Parent = parent
+    addCorner(card, 9)
+    bindTheme(card, "BackgroundColor3", "InputBg")
+    bindGlass(card, -0.02)
+    local st = bindTheme(addStroke(card, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -68, 0, 18)
+    titleLbl.Position = UDim2.new(0, 12, 0, subtitle and 5 or 9)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Text = title
+    titleLbl.TextColor3 = Theme.TextPrimary
+    titleLbl.Font = Enum.Font.GothamSemibold
+    titleLbl.TextSize = 12
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.ZIndex = 6
+    titleLbl.Parent = card
+
+    if subtitle then
+        local subLbl = Instance.new("TextLabel")
+        subLbl.Size = UDim2.new(1, -68, 0, 13)
+        subLbl.Position = UDim2.new(0, 12, 0, 23)
+        subLbl.BackgroundTransparency = 1
+        subLbl.Text = subtitle
+        subLbl.TextColor3 = Theme.TextMuted
+        subLbl.Font = Enum.Font.Gotham
+        subLbl.TextSize = 10
+        subLbl.TextXAlignment = Enum.TextXAlignment.Left
+        subLbl.ZIndex = 6
+        subLbl.Parent = card
+    end
+
+    local track = Instance.new("Frame")
+    track.Size = UDim2.new(0, 38, 0, 20)
+    track.Position = UDim2.new(1, -50, 0.5, -10)
+    track.BackgroundColor3 = initialState and Theme.Accent or Theme.ToggleOff
+    track.BorderSizePixel = 0
+    track.ZIndex = 6
+    track.Parent = card
+    addCorner(track, 10)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 14, 0, 14)
+    knob.Position = initialState and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 7
+    knob.Parent = track
+    addCorner(knob, 10)
+
+    local state = initialState
+    local function setVisual(s)
+        state = s
+        tween(track, TweenInfo.new(0.16), { BackgroundColor3 = s and Theme.Accent or Theme.ToggleOff })
+        tween(knob, TweenInfo.new(0.16), { Position = s and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7) })
+    end
+    table.insert(State.toggleUpdaters, function()
+        if state then track.BackgroundColor3 = Theme.Accent end
+    end)
+    if syncKey then
+        UI.controlSync[syncKey] = function()
+            setVisual(Config[syncKey])
+        end
+    end
+
+    trackConn(card.MouseEnter:Connect(function()
+        tween(card, TweenInfo.new(0.12), { BackgroundColor3 = Theme.CardHover })
+        tween(st, TweenInfo.new(0.12), { Color = Theme.Accent })
+    end))
+    trackConn(card.MouseLeave:Connect(function()
+        tween(card, TweenInfo.new(0.12), { BackgroundColor3 = Theme.InputBg })
+        tween(st, TweenInfo.new(0.12), { Color = Theme.Stroke })
+    end))
+    trackConn(card.MouseButton1Click:Connect(function()
+        setVisual(not state)
+        recordRecentFeature(title)
+        onToggle(state)
+        saveConfig()
+    end))
+    return card, setVisual
+end
+
+local function makeStepperCard(parent, title, initialText, onMinus, onPlus, syncKey, formatFn)
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(1, -4, 0, 36)
+    card.ZIndex = 5
+    card.Parent = parent
+    addCorner(card, 9)
+    bindTheme(card, "BackgroundColor3", "InputBg")
+    bindTheme(addStroke(card, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -135, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = title
+    lbl.TextColor3 = Theme.TextPrimary
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 6
+    lbl.Parent = card
+
+    local badge = Instance.new("TextLabel")
+    badge.Size = UDim2.new(0, 56, 0, 22)
+    badge.Position = UDim2.new(1, -124, 0.5, -11)
+    badge.Text = initialText
+    badge.Font = Enum.Font.GothamBold
+    badge.TextSize = 11
+    badge.ZIndex = 6
+    badge.Parent = card
+    addCorner(badge, 6)
+    bindTheme(badge, "BackgroundColor3", "Card")
+    bindTheme(badge, "TextColor3", "AccentGlow")
+
+    if syncKey and formatFn then
+        UI.controlSync[syncKey] = function()
+            badge.Text = formatFn()
+        end
+    end
+
+    local function makeBtn(xOffset, txt, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, 26, 0, 24)
+        b.Position = UDim2.new(1, xOffset, 0.5, -12)
+        b.Text = txt
+        b.TextColor3 = Theme.TextPrimary
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 14
+        b.AutoButtonColor = false
+        b.ZIndex = 6
+        b.Parent = card
+        addCorner(b, 6)
+        bindTheme(b, "BackgroundColor3", "Card")
+        bindTheme(addStroke(b, Theme.Stroke, 1, 0.35), "Color", "Stroke")
+        trackConn(b.MouseEnter:Connect(function() tween(b, TweenInfo.new(0.1), { BackgroundColor3 = Theme.AccentDark }) end))
+        trackConn(b.MouseLeave:Connect(function() tween(b, TweenInfo.new(0.1), { BackgroundColor3 = Theme.Card }) end))
+        trackConn(b.MouseButton1Click:Connect(function()
+            badge.Text = cb()
+            saveConfig()
+        end))
+    end
+
+    makeBtn(-62, "−", onMinus)
+    makeBtn(-32, "+", onPlus)
+    return card, badge
+end
+
+local function makeSectionHeader(parent, text)
+    local h = Instance.new("TextLabel")
+    h.Size = UDim2.new(1, -4, 0, 18)
+    h.BackgroundTransparency = 1
+    h.Text = text
+    h.Font = Enum.Font.GothamBold
+    h.TextSize = 10
+    h.TextXAlignment = Enum.TextXAlignment.Left
+    h.ZIndex = 5
+    h.Parent = parent
+    bindTheme(h, "TextColor3", "AccentGlow")
+    return h
+end
+
+--// ==========================================
+--// AUTO RAREST CAR FARM PAGE
+--// ==========================================
+do
+    local fp = UI.farmPage
+
+    makeSectionHeader(fp, "AUTO RAREST CAR FARM CONTROLS")
+
+    local ctrlRow = Instance.new("Frame")
+    ctrlRow.Size = UDim2.new(1, -4, 0, 44)
+    ctrlRow.BackgroundTransparency = 1
+    ctrlRow.ZIndex = 5
+    ctrlRow.Parent = fp
+
+    local startBtn = makeActionBtn(ctrlRow, UDim2.new(0, 0, 0, 0), UDim2.new(0.49, 0, 1, 0), "Green", "▶  START AUTO FARM")
+    startBtn.TextSize = 13
+    addStroke(startBtn, Theme.Green, 1.2, 0.25)
+
+    local stopBtn = makeActionBtn(ctrlRow, UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 1, 0), "Danger", "🛑  STOP")
+    stopBtn.TextSize = 14
+    addStroke(stopBtn, Theme.Danger, 1.5, 0.1)
+
+    trackConn(startBtn.MouseButton1Click:Connect(function()
+        recordRecentFeature("Start Auto Farm")
+        Farm.start(false)
+    end))
+    trackConn(stopBtn.MouseButton1Click:Connect(function()
+        recordRecentFeature("Stop Auto Farm")
+        Farm.stop(false)
+    end))
+
+    local statGrid = Instance.new("Frame")
+    statGrid.Size = UDim2.new(1, -4, 0, 134)
+    statGrid.BackgroundTransparency = 1
+    statGrid.ZIndex = 5
+    statGrid.Parent = fp
+
+    local function makeFarmStat(xScale, yPos, title, initVal, role)
+        local c = Instance.new("Frame")
+        c.Size = UDim2.new(0.49, 0, 0, 40)
+        c.Position = UDim2.new(xScale, 0, 0, yPos)
+        c.ZIndex = 5
+        c.Parent = statGrid
+        addCorner(c, 8)
+        bindTheme(c, "BackgroundColor3", "InputBg")
+        bindTheme(addStroke(c, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+        local k = Instance.new("TextLabel")
+        k.Size = UDim2.new(1, -16, 0, 12)
+        k.Position = UDim2.new(0, 8, 0, 4)
+        k.BackgroundTransparency = 1
+        k.Text = title
+        k.TextColor3 = Theme.TextMuted
+        k.Font = Enum.Font.GothamBold
+        k.TextSize = 9
+        k.TextXAlignment = Enum.TextXAlignment.Left
+        k.ZIndex = 6
+        k.Parent = c
+
+        local v = Instance.new("TextLabel")
+        v.Size = UDim2.new(1, -16, 0, 18)
+        v.Position = UDim2.new(0, 8, 0, 17)
+        v.BackgroundTransparency = 1
+        v.Text = initVal
+        v.TextColor3 = Theme.TextPrimary
+        v.Font = Enum.Font.GothamBold
+        v.TextSize = 12
+        v.TextXAlignment = Enum.TextXAlignment.Left
+        v.TextTruncate = Enum.TextTruncate.AtEnd
+        v.ZIndex = 6
+        v.Parent = c
+        if role then bindTheme(v, "TextColor3", role) end
+        return v
+    end
+
+    local fTarget   = makeFarmStat(0,    0,  "CURRENT TARGET CAR",   "None", "AccentGlow")
+    local fRarity   = makeFarmStat(0.51, 0,  "CURRENT RARITY",       "--", nil)
+    local fServer   = makeFarmStat(0,    46, "SERVER STATUS",        "Ready", nil)
+    local fStatus   = makeFarmStat(0.51, 46, "AUTOMATION STATUS",    "Stopped", nil)
+    local fFound    = makeFarmStat(0,    92, "CARS DISCOVERED",      "0", nil)
+    local fBought   = makeFarmStat(0.51, 92, "SUCCESSFUL PURCHASES", "0", nil)
+    fBought.TextColor3 = Theme.Green
+
+    UI.refreshFarmDisplay = function()
+        fTarget.Text = State.farm.targetCar
+        fRarity.Text = State.farm.targetRarity
+        fServer.Text = State.farm.serverStatus
+        fStatus.Text = State.farm.status
+        fStatus.TextColor3 = State.farm.active and Theme.Green or Theme.Danger
+        fFound.Text  = tostring(State.raresDiscoveredCount)
+        fBought.Text = tostring(State.farm.purchases)
+    end
+    UI.refreshFarmDisplay()
+
+    makeSectionHeader(fp, "AUTOMATION MODULES")
+    makeToggleCard(fp, "AUTO RAREST", "Detect, TP, buy & confirm rarest car", Config.AutoRarest, function(v)
+        Config.AutoRarest = v
+    end, nil, "AutoRarest")
+
+    makeToggleCard(fp, "AUTO SERVER HOP", "Hop to unvisited servers after buy/scan", Config.AutoServerHop, function(v)
+        Config.AutoServerHop = v
+    end, nil, "AutoServerHop")
+
+    makeToggleCard(fp, "AUTO EXECUTE", "Resume farm automatically after server hop", Config.AutoExecute, function(v)
+        Config.AutoExecute = v
+    end, nil, "AutoExecute")
+end
+
+--// ==========================================
+--// DASHBOARD PAGE
+--// ==========================================
+do
+    local hp = UI.homePage
+
+    local grid = Instance.new("Frame")
+    grid.Size = UDim2.new(1, -4, 0, 106)
+    grid.BackgroundTransparency = 1
+    grid.ZIndex = 5
+    grid.Parent = hp
+
+    local function makeStatCard(xScale, yPos, title, initVal, role)
+        local c = Instance.new("Frame")
+        c.Size = UDim2.new(0.49, 0, 0, 49)
+        c.Position = UDim2.new(xScale, 0, 0, yPos)
+        c.ZIndex = 5
+        c.Parent = grid
+        addCorner(c, 9)
+        bindTheme(c, "BackgroundColor3", "InputBg")
+        bindTheme(addStroke(c, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+        local k = Instance.new("TextLabel")
+        k.Size = UDim2.new(1, -18, 0, 14)
+        k.Position = UDim2.new(0, 10, 0, 6)
+        k.BackgroundTransparency = 1
+        k.Text = title
+        k.TextColor3 = Theme.TextMuted
+        k.Font = Enum.Font.GothamBold
+        k.TextSize = 9
+        k.TextXAlignment = Enum.TextXAlignment.Left
+        k.ZIndex = 6
+        k.Parent = c
+
+        local v = Instance.new("TextLabel")
+        v.Size = UDim2.new(1, -18, 0, 20)
+        v.Position = UDim2.new(0, 10, 0, 22)
+        v.BackgroundTransparency = 1
+        v.Text = initVal
+        v.TextColor3 = Theme.TextPrimary
+        v.Font = Enum.Font.GothamBlack
+        v.TextSize = 15
+        v.TextXAlignment = Enum.TextXAlignment.Left
+        v.ZIndex = 6
+        v.Parent = c
+        if role then bindTheme(v, "TextColor3", role) end
+        return v
+    end
+
+    UI.dashRespawn = makeStatCard(0,    0,  "JUNKYARD RESPAWN", "--s", "AccentGlow")
+    UI.dashGold    = makeStatCard(0.51, 0,  "ESTIMATED GOLD",   "0 G", nil)
+    UI.dashRares   = makeStatCard(0,    56, "RARES SPAWNED",    "0", nil)
+    UI.dashFound   = makeStatCard(0.51, 56, "SESSION DISCOVERIES", "0 Rares", nil)
+
+    local qaRow = Instance.new("Frame")
+    qaRow.Size = UDim2.new(1, -4, 0, 36)
+    qaRow.BackgroundTransparency = 1
+    qaRow.ZIndex = 5
+    qaRow.Parent = hp
+    local b1 = makeActionBtn(qaRow, UDim2.new(0, 0, 0, 0),    UDim2.new(0.49, 0, 1, 0), "Accent", "💎  TP Best Rare  >")
+    local b2 = makeActionBtn(qaRow, UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 1, 0), "Green",  "✓  TP Junkyard  >")
+
+    local qaRow2 = Instance.new("Frame")
+    qaRow2.Size = UDim2.new(1, -4, 0, 30)
+    qaRow2.BackgroundTransparency = 1
+    qaRow2.ZIndex = 5
+    qaRow2.Parent = hp
+    local b3 = makeActionBtn(qaRow2, UDim2.new(0, 0, 0, 0),    UDim2.new(0.32, 0, 1, 0), "Neutral", "🔄 Server Hop")
+    local b4 = makeActionBtn(qaRow2, UDim2.new(0.34, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), "Neutral", "🌙 Low-Pop")
+    local b5 = makeActionBtn(qaRow2, UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), "Neutral", "↩ Rejoin")
+    b3.TextSize, b4.TextSize, b5.TextSize = 11, 11, 11
+
+    trackConn(b1.MouseButton1Click:Connect(function()
+        recordRecentFeature("TP Best Rare")
+        local best = findBestRareCar(false)
+        if best then safeTeleport(best:GetPivot().Position, true)
+        else notify("INFO", "QUANTUM HUB", "No rare cars currently spawned", false) end
+    end))
+    trackConn(b2.MouseButton1Click:Connect(function()
+        recordRecentFeature("TP Junkyard")
+        safeTeleport(locations["Junkyard"], false)
+    end))
+    trackConn(b3.MouseButton1Click:Connect(function() serverHop(false) end))
+    trackConn(b4.MouseButton1Click:Connect(function() serverHop(true) end))
+    trackConn(b5.MouseButton1Click:Connect(rejoinServer))
+
+    makeSectionHeader(hp, "RECENTLY DISCOVERED RARES")
+    local rareBox = Instance.new("Frame")
+    rareBox.Size = UDim2.new(1, -4, 0, 34)
+    rareBox.ZIndex = 5
+    rareBox.Parent = hp
+    addCorner(rareBox, 8)
+    bindTheme(rareBox, "BackgroundColor3", "InputBg")
+    bindTheme(addStroke(rareBox, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+    local rareLbl = Instance.new("TextLabel")
+    rareLbl.Size = UDim2.new(1, -16, 1, 0)
+    rareLbl.Position = UDim2.new(0, 8, 0, 0)
+    rareLbl.BackgroundTransparency = 1
+    rareLbl.Text = "Scanning Junkyard for rare spawns..."
+    rareLbl.TextColor3 = Theme.TextMuted
+    rareLbl.Font = Enum.Font.GothamMedium
+    rareLbl.TextSize = 11
+    rareLbl.TextXAlignment = Enum.TextXAlignment.Left
+    rareLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    rareLbl.ZIndex = 6
+    rareLbl.Parent = rareBox
+
+    UI.refreshDiscoveredRares = function()
+        if #State.discoveredRares == 0 then
+            rareLbl.Text = "No rare vehicles discovered yet this session."
+        else
+            rareLbl.Text = "💎 " .. table.concat(State.discoveredRares, "  •  ")
+            rareLbl.TextColor3 = Theme.TextPrimary
+        end
+    end
+
+    makeSectionHeader(hp, "RECENTLY USED FEATURES")
+    local recentBox = Instance.new("Frame")
+    recentBox.Size = UDim2.new(1, -4, 0, 32)
+    recentBox.ZIndex = 5
+    recentBox.Parent = hp
+    addCorner(recentBox, 8)
+    bindTheme(recentBox, "BackgroundColor3", "InputBg")
+    bindTheme(addStroke(recentBox, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+    local recentLbl = Instance.new("TextLabel")
+    recentLbl.Size = UDim2.new(1, -16, 1, 0)
+    recentLbl.Position = UDim2.new(0, 8, 0, 0)
+    recentLbl.BackgroundTransparency = 1
+    recentLbl.Text = "Press Ctrl+K to open the Command Center!"
+    recentLbl.TextColor3 = Theme.TextMuted
+    recentLbl.Font = Enum.Font.GothamMedium
+    recentLbl.TextSize = 11
+    recentLbl.TextXAlignment = Enum.TextXAlignment.Left
+    recentLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    recentLbl.ZIndex = 6
+    recentLbl.Parent = recentBox
+
+    UI.refreshRecentFeatures = function()
+        if #State.recentFeatures > 0 then
+            recentLbl.Text = "⚡ " .. table.concat(State.recentFeatures, "  •  ")
+            recentLbl.TextColor3 = Theme.TextPrimary
+        end
+    end
+end
+
+--// ==========================================
+--// TELEPORTS PAGE
+--// ==========================================
+do
+    local tp = UI.tpPage
+    local dropBtn = Instance.new("TextButton")
+    dropBtn.Size = UDim2.new(1, 0, 0, 38)
+    dropBtn.Position = UDim2.new(0, 0, 0, 2)
+    dropBtn.Text = ""
+    dropBtn.AutoButtonColor = false
+    dropBtn.ZIndex = 5
+    dropBtn.Parent = tp
+    addCorner(dropBtn, 9)
+    bindTheme(dropBtn, "BackgroundColor3", "InputBg")
+    bindTheme(addStroke(dropBtn, Theme.Stroke, 1, 0.25), "Color", "Stroke")
+
+    local dropText = Instance.new("TextLabel")
+    dropText.Size = UDim2.new(1, -38, 1, 0)
+    dropText.Position = UDim2.new(0, 12, 0, 0)
+    dropText.BackgroundTransparency = 1
+    dropText.Text = "📍  Destination: " .. State.selectedLoc
+    dropText.TextColor3 = Theme.TextPrimary
+    dropText.Font = Enum.Font.GothamSemibold
+    dropText.TextSize = 12
+    dropText.TextXAlignment = Enum.TextXAlignment.Left
+    dropText.ZIndex = 6
+    dropText.Parent = dropBtn
+
+    local dropArrow = Instance.new("TextLabel")
+    dropArrow.Size = UDim2.new(0, 24, 1, 0)
+    dropArrow.Position = UDim2.new(1, -28, 0, 0)
+    dropArrow.BackgroundTransparency = 1
+    dropArrow.Text = "▾"
+    dropArrow.Font = Enum.Font.GothamBold
+    dropArrow.TextSize = 14
+    dropArrow.ZIndex = 6
+    dropArrow.Parent = dropBtn
+    bindTheme(dropArrow, "TextColor3", "AccentGlow")
+    UI.dropArrow = dropArrow
+
+    local dropFrame = Instance.new("ScrollingFrame")
+    dropFrame.Size = UDim2.new(1, 0, 0, 150)
+    dropFrame.Position = UDim2.new(0, 0, 0, 44)
+    dropFrame.Visible = false
+    dropFrame.Active = true
+    dropFrame.ZIndex = 20
+    dropFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+    dropFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    dropFrame.ScrollBarThickness = 3
+    dropFrame.BorderSizePixel = 0
+    dropFrame.Parent = tp
+    addCorner(dropFrame, 9)
+    bindTheme(dropFrame, "BackgroundColor3", "Sidebar")
+    bindTheme(dropFrame, "ScrollBarImageColor3", "Accent")
+    bindTheme(addStroke(dropFrame, Theme.Accent, 1, 0.25), "Color", "Accent")
+    UI.dropFrame = dropFrame
+
+    local pad = Instance.new("UIPadding", dropFrame)
+    pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight = UDim.new(0,5), UDim.new(0,5), UDim.new(0,5), UDim.new(0,5)
+    Instance.new("UIListLayout", dropFrame).Padding = UDim.new(0, 4)
+
+    for _, name in ipairs(orderedLocs) do
+        local opt = Instance.new("TextButton")
+        opt.Size = UDim2.new(1, 0, 0, 28)
+        opt.Text = "   " .. name
+        opt.TextXAlignment = Enum.TextXAlignment.Left
+        opt.TextColor3 = Theme.TextPrimary
+        opt.Font = Enum.Font.GothamMedium
+        opt.TextSize = 12
+        opt.AutoButtonColor = false
+        opt.ZIndex = 21
+        opt.Parent = dropFrame
+        addCorner(opt, 6)
+        bindTheme(opt, "BackgroundColor3", "Card")
+        trackConn(opt.MouseEnter:Connect(function() tween(opt, TweenInfo.new(0.1), { BackgroundColor3 = Theme.AccentDark }) end))
+        trackConn(opt.MouseLeave:Connect(function() tween(opt, TweenInfo.new(0.1), { BackgroundColor3 = Theme.Card }) end))
+        trackConn(opt.MouseButton1Click:Connect(function()
+            State.selectedLoc = name
+            dropText.Text = "📍  Destination: " .. name
+            dropFrame.Visible = false
+            dropArrow.Text = "▾"
+        end))
+    end
+
+    trackConn(dropBtn.MouseButton1Click:Connect(function()
+        dropFrame.Visible = not dropFrame.Visible
+        dropArrow.Text = dropFrame.Visible and "▴" or "▾"
+    end))
+
+    local tpBtn      = makeActionBtn(tp, UDim2.new(0, 0, 0, 48),    UDim2.new(0.49, 0, 0, 38), "Accent", "🚀  Teleport  >")
+    local bestCarBtn = makeActionBtn(tp, UDim2.new(0.51, 0, 0, 48), UDim2.new(0.49, 0, 0, 38), "Green",  "💎  Best Rare  >")
+
+    trackConn(tpBtn.MouseButton1Click:Connect(function()
+        if locations[State.selectedLoc] then
+            recordRecentFeature("TP: " .. State.selectedLoc)
+            safeTeleport(locations[State.selectedLoc], false)
+        end
+    end))
+    trackConn(bestCarBtn.MouseButton1Click:Connect(function()
+        recordRecentFeature("TP Best Rare")
+        local best = findBestRareCar(false)
+        if best then safeTeleport(best:GetPivot().Position, true)
+        else notify("INFO", "QUANTUM HUB", "No rare cars currently spawned", false) end
+    end))
+
+    local saveWpBtn = makeActionBtn(tp, UDim2.new(0, 0, 0, 96),    UDim2.new(0.49, 0, 0, 34), "Neutral", "📌 Save Spot")
+    local goWpBtn   = makeActionBtn(tp, UDim2.new(0.51, 0, 0, 96), UDim2.new(0.49, 0, 0, 34), "Neutral", "↩ TP Saved Spot")
+
+    trackConn(saveWpBtn.MouseButton1Click:Connect(function()
+        local pos = getPlayerPos()
+        if pos then
+            Config.SavedWaypoint = { pos.X, pos.Y, pos.Z }
+            saveConfig()
+            notify("SUCCESS", "WAYPOINT SAVED", string.format("X:%d  Y:%d  Z:%d", pos.X, pos.Y, pos.Z), false)
+        end
+    end))
+    trackConn(goWpBtn.MouseButton1Click:Connect(function()
+        if type(Config.SavedWaypoint) == "table" and #Config.SavedWaypoint == 3 then
+            recordRecentFeature("TP Saved Spot")
+            safeTeleport(Vector3.new(Config.SavedWaypoint[1], Config.SavedWaypoint[2], Config.SavedWaypoint[3]), false)
+        else
+            notify("ERROR", "WAYPOINT", "Save a spot first!", false)
+        end
+    end))
+
+    makeToggleCard(tp, "Teleport With Vehicle", "Bring your seated car along cleanly", Config.TpWithCar, function(v)
+        Config.TpWithCar = v
+    end, 140, "TpWithCar")
+end
+
+--// ==========================================
+--// LIVE CARS PAGE (DEBOUNCED + FILTERS + COMPARE)
+--// ==========================================
+do
+    local cp = UI.carsPage
+    local searchBox = Instance.new("TextBox")
+    searchBox.Size = UDim2.new(1, -248, 0, 30)
+    searchBox.PlaceholderText = "Search cars..."
+    searchBox.PlaceholderColor3 = Theme.TextMuted
+    searchBox.Text = ""
+    searchBox.TextColor3 = Theme.TextPrimary
+    searchBox.Font = Enum.Font.GothamMedium
+    searchBox.TextSize = 11
+    searchBox.TextXAlignment = Enum.TextXAlignment.Left
+    searchBox.ClearTextOnFocus = false
+    searchBox.ZIndex = 5
+    searchBox.Parent = cp
+    addCorner(searchBox, 8)
+    bindTheme(searchBox, "BackgroundColor3", "InputBg")
+    bindTheme(addStroke(searchBox, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+    Instance.new("UIPadding", searchBox).PaddingLeft = UDim.new(0, 10)
+
+    local filterBtns = {}
+    local function makeFilterChip(xPos, w, id, txt)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, w, 0, 30)
+        b.Position = UDim2.new(1, xPos, 0, 0)
+        b.Text = txt
+        b.TextColor3 = Theme.TextMuted
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 10
+        b.AutoButtonColor = false
+        b.ZIndex = 5
+        b.Parent = cp
+        addCorner(b, 8)
+        bindTheme(b, "BackgroundColor3", "InputBg")
+        filterBtns[id] = { btn = b, stroke = addStroke(b, Theme.Stroke, 1, 0.3) }
+        trackConn(b.MouseButton1Click:Connect(function()
+            State.carFilter = id
+            for fid, d in pairs(filterBtns) do
+                local on = (fid == id)
+                d.btn.TextColor3 = on and Theme.AccentGlow or Theme.TextMuted
+                d.stroke.Color = on and Theme.Accent or Theme.Stroke
+            end
+            UI.rebuildVehicleList()
+        end))
+    end
+    makeFilterChip(-242, 34, "ALL",    "All")
+    makeFilterChip(-204, 42, "RARE",   "Rare")
+    makeFilterChip(-158, 38, "FAV",    "★")
+    makeFilterChip(-116, 52, "RECENT", "Recent")
+    filterBtns.ALL.btn.TextColor3 = Theme.AccentGlow
+    filterBtns.ALL.stroke.Color = Theme.Accent
+
+    local refreshBtn = makeActionBtn(cp, UDim2.new(1, -60, 0, 0), UDim2.new(0, 60, 0, 30), "Accent", "Refresh")
+    refreshBtn.TextSize = 10
+
+    local compareBar = Instance.new("Frame")
+    compareBar.Size = UDim2.new(1, 0, 0, 32)
+    compareBar.Position = UDim2.new(0, 0, 0, 36)
+    compareBar.Visible = false
+    compareBar.ZIndex = 5
+    compareBar.Parent = cp
+    addCorner(compareBar, 8)
+    bindTheme(compareBar, "BackgroundColor3", "Sidebar")
+    bindTheme(addStroke(compareBar, Theme.Accent, 1, 0.25), "Color", "Accent")
+
+    local compareLbl = Instance.new("TextLabel")
+    compareLbl.Size = UDim2.new(1, -54, 1, 0)
+    compareLbl.Position = UDim2.new(0, 10, 0, 0)
+    compareLbl.BackgroundTransparency = 1
+    compareLbl.Text = ""
+    compareLbl.TextColor3 = Theme.TextPrimary
+    compareLbl.Font = Enum.Font.GothamSemibold
+    compareLbl.TextSize = 10
+    compareLbl.TextXAlignment = Enum.TextXAlignment.Left
+    compareLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    compareLbl.ZIndex = 6
+    compareLbl.Parent = compareBar
+
+    local clearCmpBtn = Instance.new("TextButton")
+    clearCmpBtn.Size = UDim2.new(0, 44, 0, 20)
+    clearCmpBtn.Position = UDim2.new(1, -48, 0.5, -10)
+    clearCmpBtn.Text = "Clear"
+    clearCmpBtn.TextColor3 = Theme.Danger
+    clearCmpBtn.Font = Enum.Font.GothamBold
+    clearCmpBtn.TextSize = 10
+    clearCmpBtn.AutoButtonColor = false
+    clearCmpBtn.ZIndex = 6
+    clearCmpBtn.Parent = compareBar
+    addCorner(clearCmpBtn, 6)
+    bindTheme(clearCmpBtn, "BackgroundColor3", "Card")
+
+    local listScroll = Instance.new("ScrollingFrame")
+    listScroll.Size = UDim2.new(1, 0, 1, -38)
+    listScroll.Position = UDim2.new(0, 0, 0, 38)
+    listScroll.BackgroundTransparency = 1
+    listScroll.BorderSizePixel = 0
+    listScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    listScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    listScroll.ScrollBarThickness = 3
+    listScroll.ZIndex = 5
+    listScroll.Parent = cp
+    bindTheme(listScroll, "ScrollBarImageColor3", "Accent")
+    Instance.new("UIListLayout", listScroll).Padding = UDim.new(0, 6)
+
+    local function updateCompareBar()
+        if not State.compareSlotA and not State.compareSlotB then
+            compareBar.Visible = false
+            listScroll.Position = UDim2.new(0, 0, 0, 38)
+            listScroll.Size = UDim2.new(1, 0, 1, -38)
+            return
+        end
+        compareBar.Visible = true
+        listScroll.Position = UDim2.new(0, 0, 0, 74)
+        listScroll.Size = UDim2.new(1, 0, 1, -74)
+        local a, b = State.compareSlotA, State.compareSlotB
+        if a and b then
+            compareLbl.Text = string.format("⚖ %s (%s | %s)  VS  %s (%s | %s)", a.name, a.rate, a.price, b.name, b.rate, b.price)
+        elseif a then
+            compareLbl.Text = string.format("⚖ Comparing: %s (%s | %s) — pick 2nd car", a.name, a.rate, a.price)
+        end
+    end
+
+    trackConn(clearCmpBtn.MouseButton1Click:Connect(function()
+        State.compareSlotA, State.compareSlotB = nil, nil
+        updateCompareBar()
+    end))
+
+    trackConn(searchBox.FocusLost:Connect(function()
+        local q = searchBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+        if q ~= "" and not table.find(State.searchHistory, q) then
+            table.insert(State.searchHistory, 1, q)
+            if #State.searchHistory > 4 then table.remove(State.searchHistory) end
+        end
+    end))
+
+    UI.rebuildVehicleList = function()
+        for _, child in ipairs(listScroll:GetChildren()) do
+            if child:IsA("Frame") or child:IsA("TextLabel") then child:Destroy() end
+        end
+
+        local query = searchBox.Text:lower()
+        local myPos = getPlayerPos()
+        local rows = {}
+
+        for _, v in ipairs(vehiclesFolder:GetChildren()) do
+            if isRealCar(v) then
+                local info, rawName = lookupCar(v)
+                local allowed = (not Config.JunkyardOnly) or (not info) or (info.cat == "Junkyard")
+                if allowed then
+                    local chance = tonumber(v:GetAttribute("SpawnChance")) or 999
+                    local isRare = chance <= Config.AcceptedRate
+                    local displayName = info and info.real or rawName
+                    local isFav = Config.FavoriteCars[displayName] == true
+                    local isRecent = table.find(State.recentCars, displayName) ~= nil
+
+                    local passFilter = (State.carFilter == "ALL")
+                        or (State.carFilter == "RARE" and isRare)
+                        or (State.carFilter == "FAV" and isFav)
+                        or (State.carFilter == "RECENT" and isRecent)
+
+                    if passFilter and (query == "" or displayName:lower():find(query, 1, true)) then
+                        local dist = myPos and math.floor((myPos - v:GetPivot().Position).Magnitude) or nil
+                        table.insert(rows, { car = v, name = displayName, chance = chance, info = info, dist = dist, isRare = isRare, isFav = isFav })
+                    end
+                end
+            end
+        end
+
+        table.sort(rows, function(a, b)
+            if a.isFav ~= b.isFav then return a.isFav end
+            return a.chance < b.chance
+        end)
+
+        if #rows == 0 then
+            local empty = Instance.new("TextLabel")
+            empty.Size = UDim2.new(1, 0, 0, 36)
+            empty.BackgroundTransparency = 1
+            empty.Text = "No matching vehicles currently spawned."
+            empty.TextColor3 = Theme.TextMuted
+            empty.Font = Enum.Font.GothamMedium
+            empty.TextSize = 12
+            empty.ZIndex = 6
+            empty.Parent = listScroll
+            return
+        end
+
+        for _, item in ipairs(rows) do
+            local row = Instance.new("Frame")
+            row.Size = UDim2.new(1, -4, 0, 40)
+            row.BackgroundColor3 = Theme.InputBg
+            row.ZIndex = 6
+            row.Parent = listScroll
+            addCorner(row, 8)
+            addStroke(row, item.isRare and Theme.Accent or Theme.Stroke, 1, item.isRare and 0.25 or 0.45)
+
+            local favBtn = Instance.new("TextButton")
+            favBtn.Size = UDim2.new(0, 24, 0, 24)
+            favBtn.Position = UDim2.new(0, 6, 0.5, -12)
+            favBtn.BackgroundTransparency = 1
+            favBtn.Text = item.isFav and "★" or "☆"
+            favBtn.TextColor3 = item.isFav and Theme.Warning or Theme.TextMuted
+            favBtn.Font = Enum.Font.GothamBold
+            favBtn.TextSize = 14
+            favBtn.ZIndex = 7
+            favBtn.Parent = row
+            favBtn.MouseButton1Click:Connect(function()
+                Config.FavoriteCars[item.name] = not Config.FavoriteCars[item.name] or nil
+                saveConfig()
+                UI.rebuildVehicleList()
+            end)
+
+            local nameLbl = Instance.new("TextLabel")
+            nameLbl.Size = UDim2.new(1, -172, 0, 17)
+            nameLbl.Position = UDim2.new(0, 32, 0, 4)
+            nameLbl.BackgroundTransparency = 1
+            nameLbl.Text = item.name
+            nameLbl.TextColor3 = item.isRare and Theme.AccentGlow or Theme.TextPrimary
+            nameLbl.Font = Enum.Font.GothamBold
+            nameLbl.TextSize = 12
+            nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+            nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            nameLbl.ZIndex = 7
+            nameLbl.Parent = row
+
+            local rateStr = item.chance < 999 and (tostring(item.chance) .. "%") or "?"
+            local priceStr = (item.info and item.info.price) or "N/A"
+            local parts = { rateStr }
+            if item.dist then table.insert(parts, tostring(item.dist) .. "m") end
+            if item.info and item.info.price then table.insert(parts, item.info.price) end
+            if item.info and item.info.profit and item.info.profit ~= "N/A" then table.insert(parts, item.info.profit) end
+
+            local subLbl = Instance.new("TextLabel")
+            subLbl.Size = UDim2.new(1, -172, 0, 13)
+            subLbl.Position = UDim2.new(0, 32, 0, 22)
+            subLbl.BackgroundTransparency = 1
+            subLbl.Text = table.concat(parts, " • ")
+            subLbl.TextColor3 = Theme.TextMuted
+            subLbl.Font = Enum.Font.Gotham
+            subLbl.TextSize = 10
+            subLbl.TextXAlignment = Enum.TextXAlignment.Left
+            subLbl.ZIndex = 7
+            subLbl.Parent = row
+
+            local cmpBtn = Instance.new("TextButton")
+            cmpBtn.Size = UDim2.new(0, 28, 0, 24)
+            cmpBtn.Position = UDim2.new(1, -130, 0.5, -12)
+            cmpBtn.Text = "⚖"
+            cmpBtn.TextColor3 = Theme.TextMuted
+            cmpBtn.BackgroundColor3 = Theme.Card
+            cmpBtn.Font = Enum.Font.GothamBold
+            cmpBtn.TextSize = 11
+            cmpBtn.AutoButtonColor = false
+            cmpBtn.ZIndex = 7
+            cmpBtn.Parent = row
+            addCorner(cmpBtn, 6)
+            cmpBtn.MouseButton1Click:Connect(function()
+                local snap = { name = item.name, rate = rateStr, price = priceStr }
+                if not State.compareSlotA then State.compareSlotA = snap
+                else State.compareSlotB = snap end
+                updateCompareBar()
+            end)
+
+            local beamBtn = Instance.new("TextButton")
+            beamBtn.Size = UDim2.new(0, 44, 0, 24)
+            beamBtn.Position = UDim2.new(1, -98, 0.5, -12)
+            beamBtn.Text = "Beam"
+            beamBtn.BackgroundColor3 = Theme.Card
+            beamBtn.TextColor3 = Theme.AccentGlow
+            beamBtn.Font = Enum.Font.GothamBold
+            beamBtn.TextSize = 10
+            beamBtn.AutoButtonColor = false
+            beamBtn.ZIndex = 7
+            beamBtn.Parent = row
+            addCorner(beamBtn, 6)
+            beamBtn.MouseButton1Click:Connect(function()
+                if item.car and item.car.Parent and UI.createBeamToCar then
+                    UI.createBeamToCar(item.car, Theme.Accent)
+                    recordRecentCar(item.name)
+                    notify("INFO", "BEAM LOCKED", item.name, false)
+                end
+            end)
+
+            local goBtn = makeActionBtn(row, UDim2.new(1, -48, 0.5, -12), UDim2.new(0, 42, 0, 24), "Green", "TP", true)
+            goBtn.TextSize = 11
+            goBtn.ZIndex = 7
+            goBtn.MouseButton1Click:Connect(function()
+                if item.car and item.car.Parent then
+                    recordRecentCar(item.name)
+                    recordRecentFeature("TP: " .. item.name)
+                    safeTeleport(item.car:GetPivot().Position, true)
+                end
+            end)
+        end
+    end
+
+    UI.scheduleVehicleListRebuild = function()
+        if State.rebuildPending or not UI.carsPage.Visible then return end
+        State.rebuildPending = true
+        task.delay(0.15, function()
+            State.rebuildPending = false
+            if State.running and UI.carsPage.Visible then
+                UI.rebuildVehicleList()
+            end
+        end)
+    end
+
+    trackConn(refreshBtn.MouseButton1Click:Connect(UI.rebuildVehicleList))
+    trackConn(searchBox:GetPropertyChangedSignal("Text"):Connect(UI.rebuildVehicleList))
+end
+
+--// ==========================================
+--// ACTIVITY & NOTIFICATION CENTER PAGE
+--// ==========================================
+do
+    local ap = UI.actPage
+
+    local searchBox = Instance.new("TextBox")
+    searchBox.Size = UDim2.new(1, -244, 0, 30)
+    searchBox.PlaceholderText = "Search activity logs..."
+    searchBox.PlaceholderColor3 = Theme.TextMuted
+    searchBox.Text = ""
+    searchBox.TextColor3 = Theme.TextPrimary
+    searchBox.Font = Enum.Font.GothamMedium
+    searchBox.TextSize = 11
+    searchBox.TextXAlignment = Enum.TextXAlignment.Left
+    searchBox.ClearTextOnFocus = false
+    searchBox.ZIndex = 5
+    searchBox.Parent = ap
+    addCorner(searchBox, 8)
+    bindTheme(searchBox, "BackgroundColor3", "InputBg")
+    bindTheme(addStroke(searchBox, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+    Instance.new("UIPadding", searchBox).PaddingLeft = UDim.new(0, 10)
+
+    local fBtns = {}
+    local function makeActChip(xPos, w, id, txt)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, w, 0, 30)
+        b.Position = UDim2.new(1, xPos, 0, 0)
+        b.Text = txt
+        b.TextColor3 = Theme.TextMuted
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 10
+        b.AutoButtonColor = false
+        b.ZIndex = 5
+        b.Parent = ap
+        addCorner(b, 8)
+        bindTheme(b, "BackgroundColor3", "InputBg")
+        fBtns[id] = { btn = b, stroke = addStroke(b, Theme.Stroke, 1, 0.3) }
+        trackConn(b.MouseButton1Click:Connect(function()
+            State.activityFilter = id
+            for fid, d in pairs(fBtns) do
+                local on = (fid == id)
+                d.btn.TextColor3 = on and Theme.AccentGlow or Theme.TextMuted
+                d.stroke.Color = on and Theme.Accent or Theme.Stroke
+            end
+            UI.refreshActivity()
+        end))
+    end
+    makeActChip(-238, 34, "ALL",   "All")
+    makeActChip(-200, 42, "RARE",  "Rare")
+    makeActChip(-154, 44, "ERROR", "Error")
+
+    local exportBtn = makeActionBtn(ap, UDim2.new(1, -106, 0, 0), UDim2.new(0, 52, 0, 30), "Neutral", "Export")
+    local clearBtn  = makeActionBtn(ap, UDim2.new(1, -50, 0, 0),  UDim2.new(0, 50, 0, 30), "Accent",  "Clear")
+    exportBtn.TextSize, clearBtn.TextSize = 10, 10
+    fBtns.ALL.btn.TextColor3 = Theme.AccentGlow
+    fBtns.ALL.stroke.Color = Theme.Accent
+
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(1, 0, 1, -38)
+    scroll.Position = UDim2.new(0, 0, 0, 38)
+    scroll.BackgroundTransparency = 1
+    scroll.BorderSizePixel = 0
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.ScrollBarThickness = 3
+    scroll.ZIndex = 5
+    scroll.Parent = ap
+    bindTheme(scroll, "ScrollBarImageColor3", "Accent")
+    Instance.new("UIListLayout", scroll).Padding = UDim.new(0, 5)
+
+    UI.refreshActivity = function()
+        if not UI.actPage.Visible then return end
+        for _, c in ipairs(scroll:GetChildren()) do
+            if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end
+        end
+
+        local q = searchBox.Text:lower()
+        local shown = 0
+        for _, e in ipairs(State.activityLog) do
+            local passType = (State.activityFilter == "ALL") or (e.kind == State.activityFilter)
+            if passType and (q == "" or e.text:lower():find(q, 1, true)) then
+                shown += 1
+                local col = Theme.Accent
+                if e.kind == "SUCCESS" then col = Theme.Green
+                elseif e.kind == "ERROR" then col = Theme.Danger
+                elseif e.kind == "RARE" then col = Theme.AccentGlow end
+
+                local row = Instance.new("Frame")
+                row.Size = UDim2.new(1, -4, 0, 28)
+                row.BackgroundColor3 = Theme.InputBg
+                row.ZIndex = 6
+                row.Parent = scroll
+                addCorner(row, 7)
+
+                local dot = Instance.new("Frame")
+                dot.Size = UDim2.new(0, 4, 1, -10)
+                dot.Position = UDim2.new(0, 6, 0, 5)
+                dot.BackgroundColor3 = col
+                dot.BorderSizePixel = 0
+                dot.ZIndex = 7
+                dot.Parent = row
+                addCorner(dot, 3)
+
+                local lbl = Instance.new("TextLabel")
+                lbl.Size = UDim2.new(1, -22, 1, 0)
+                lbl.Position = UDim2.new(0, 16, 0, 0)
+                lbl.BackgroundTransparency = 1
+                lbl.Text = string.format("[%s] %s  •  %s", e.time, e.kind, e.text)
+                lbl.TextColor3 = Theme.TextPrimary
+                lbl.Font = Enum.Font.GothamMedium
+                lbl.TextSize = 11
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextTruncate = Enum.TextTruncate.AtEnd
+                lbl.ZIndex = 7
+                lbl.Parent = row
+            end
+        end
+
+        if shown == 0 then
+            local empty = Instance.new("TextLabel")
+            empty.Size = UDim2.new(1, 0, 0, 32)
+            empty.BackgroundTransparency = 1
+            empty.Text = "No matching activity events."
+            empty.TextColor3 = Theme.TextMuted
+            empty.Font = Enum.Font.GothamMedium
+            empty.TextSize = 12
+            empty.ZIndex = 6
+            empty.Parent = scroll
+        end
+    end
+
+    trackConn(searchBox:GetPropertyChangedSignal("Text"):Connect(UI.refreshActivity))
+    trackConn(clearBtn.MouseButton1Click:Connect(function()
+        table.clear(State.activityLog)
+        State.unreadCount = 0
+        UI.updateUnreadBadge()
+        UI.refreshActivity()
+    end))
+    trackConn(exportBtn.MouseButton1Click:Connect(function()
+        local lines = {}
+        for _, e in ipairs(State.activityLog) do
+            table.insert(lines, string.format("[%s] [%s] %s", e.time, e.kind, e.text))
+        end
+        local dump = table.concat(lines, "\n")
+        if typeof(writefile) == "function" then pcall(writefile, "QuantumHub_Logs.txt", dump) end
+        if typeof(setclipboard) == "function" then pcall(setclipboard, dump) end
+        notify("SUCCESS", "LOGS EXPORTED", "Copied & saved " .. tostring(#lines) .. " events", false)
+    end))
+end
+
+--// ==========================================
+--// SETTINGS & PERSONALIZATION STUDIO
+--// ==========================================
+do
+    local sp = UI.settingsPage
+
+    makeSectionHeader(sp, "PERSONALIZATION STUDIO (16 THEMES)")
+    local themeCard = Instance.new("Frame")
+    themeCard.Size = UDim2.new(1, -4, 0, 126)
+    themeCard.ZIndex = 5
+    themeCard.Parent = sp
+    addCorner(themeCard, 9)
+    bindTheme(themeCard, "BackgroundColor3", "InputBg")
+    bindTheme(addStroke(themeCard, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+    local tGrid = Instance.new("Frame")
+    tGrid.Size = UDim2.new(1, -16, 1, -16)
+    tGrid.Position = UDim2.new(0, 8, 0, 8)
+    tGrid.BackgroundTransparency = 1
+    tGrid.ZIndex = 6
+    tGrid.Parent = themeCard
+
+    local gl = Instance.new("UIGridLayout", tGrid)
+    gl.CellSize = UDim2.new(0.25, -4, 0, 24)
+    gl.CellPadding = UDim2.new(0, 5, 0, 5)
+
+    for _, name in ipairs(ThemeOrder) do
+        local p = ThemePresets[name]
+        local tb = Instance.new("TextButton")
+        tb.BackgroundColor3 = p.AccentDark
+        tb.Text = name:match("^%S+")
+        tb.TextColor3 = Color3.new(1, 1, 1)
+        tb.Font = Enum.Font.GothamBold
+        tb.TextSize = 10
+        tb.AutoButtonColor = false
+        tb.ZIndex = 7
+        tb.Parent = tGrid
+        addCorner(tb, 6)
+        trackConn(tb.MouseButton1Click:Connect(function() applyTheme(name, false) end))
+    end
+
+    makeStepperCard(sp, "Glass Transparency", tostring(math.floor(Config.GlassAlpha * 100)) .. "%", function()
+        Config.GlassAlpha = math.clamp(math.floor((Config.GlassAlpha - 0.05) * 100 + 0.5) / 100, 0, 0.5)
+        applyGlassAlpha()
+        return tostring(math.floor(Config.GlassAlpha * 100)) .. "%"
+    end, function()
+        Config.GlassAlpha = math.clamp(math.floor((Config.GlassAlpha + 0.05) * 100 + 0.5) / 100, 0, 0.5)
+        applyGlassAlpha()
+        return tostring(math.floor(Config.GlassAlpha * 100)) .. "%"
+    end, "GlassAlpha", function() return tostring(math.floor(Config.GlassAlpha * 100)) .. "%" end)
+
+    makeStepperCard(sp, "UI Scale", string.format("%.2fx", Config.UIScale), function()
+        Config.UIScale = math.clamp(math.floor((Config.UIScale - 0.05) * 100 + 0.5) / 100, 0.8, 1.2)
+        applyUIScale()
+        return string.format("%.2fx", Config.UIScale)
+    end, function()
+        Config.UIScale = math.clamp(math.floor((Config.UIScale + 0.05) * 100 + 0.5) / 100, 0.8, 1.2)
+        applyUIScale()
+        return string.format("%.2fx", Config.UIScale)
+    end, "UIScale", function() return string.format("%.2fx", Config.UIScale) end)
+
+    local bgModes = { "Full", "Orbs", "Off" }
+    makeStepperCard(sp, "Background FX", Config.BgMode, function()
+        local i = table.find(bgModes, Config.BgMode) or 1
+        Config.BgMode = bgModes[((i - 2) % #bgModes) + 1]
+        return Config.BgMode
+    end, function()
+        local i = table.find(bgModes, Config.BgMode) or 1
+        Config.BgMode = bgModes[(i % #bgModes) + 1]
+        return Config.BgMode
+    end, "BgMode", function() return Config.BgMode end)
+
+    makeToggleCard(sp, "Compact Sidebar Rail", "Shrink left sidebar to icon rail", Config.CompactSidebar, function(v)
+        Config.CompactSidebar = v
+        applySidebarMode()
+    end, nil, "CompactSidebar")
+
+    makeToggleCard(sp, "Notification Popups", "Show non-rare toast popups", Config.ToastPopups, function(v)
+        Config.ToastPopups = v
+    end, nil, "ToastPopups")
+
+    makeSectionHeader(sp, "PERFORMANCE & GAMEPLAY")
+    local _, setNoClipVisual = makeToggleCard(sp, "No-Clip", "Walk through walls & fences", Config.NoClip, function(v)
+        Config.NoClip = v
+        if not v then restoreNoClipCollisions() end
+    end, nil, "NoClip")
+    UI.setNoClipVisual = setNoClipVisual
+
+    makeToggleCard(sp, "Fullbright", "Clear night darkness & fog", Config.Fullbright, function(v)
+        Config.Fullbright = v
+        applyLightingSettings()
+    end, nil, "Fullbright")
+
+    makeToggleCard(sp, "FPS Boost", "Disable shadows & heavy post-FX", Config.FpsBoost, function(v)
+        Config.FpsBoost = v
+        applyFpsBoost(v)
+    end, nil, "FpsBoost")
+
+    makeToggleCard(sp, "Anti-AFK Protection", "Prevents 20-minute idle disconnect", Config.AntiAFK, function(v)
+        Config.AntiAFK = v
+    end, nil, "AntiAFK")
+
+    makeStepperCard(sp, "Camera FOV", tostring(Config.CameraFOV), function()
+        Config.CameraFOV = math.clamp(Config.CameraFOV - 5, 70, 120)
+        applyCameraFOV()
+        return tostring(Config.CameraFOV)
+    end, function()
+        Config.CameraFOV = math.clamp(Config.CameraFOV + 5, 70, 120)
+        applyCameraFOV()
+        return tostring(Config.CameraFOV)
+    end, "CameraFOV", function() return tostring(Config.CameraFOV) end)
+
+    makeStepperCard(sp, "WalkSpeed", tostring(Config.WalkSpeed), function()
+        Config.WalkSpeed = math.clamp(Config.WalkSpeed - 4, 16, 100)
+        applyWalkSpeed()
+        return tostring(Config.WalkSpeed)
+    end, function()
+        Config.WalkSpeed = math.clamp(Config.WalkSpeed + 4, 16, 100)
+        applyWalkSpeed()
+        return tostring(Config.WalkSpeed)
+    end, "WalkSpeed", function() return tostring(Config.WalkSpeed) end)
+
+    makeSectionHeader(sp, "KEYBINDS (CLICK TO REBIND)")
+    local function makeKeybindRow(label, cfgKey)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, -4, 0, 34)
+        row.ZIndex = 5
+        row.Parent = sp
+        addCorner(row, 8)
+        bindTheme(row, "BackgroundColor3", "InputBg")
+        bindTheme(addStroke(row, Theme.Stroke, 1, 0.3), "Color", "Stroke")
+
+        local k = Instance.new("TextLabel")
+        k.Size = UDim2.new(1, -100, 1, 0)
+        k.Position = UDim2.new(0, 12, 0, 0)
+        k.BackgroundTransparency = 1
+        k.Text = label
+        k.TextColor3 = Theme.TextPrimary
+        k.Font = Enum.Font.GothamSemibold
+        k.TextSize = 11
+        k.TextXAlignment = Enum.TextXAlignment.Left
+        k.ZIndex = 6
+        k.Parent = row
+
+        local kb = Instance.new("TextButton")
+        kb.Size = UDim2.new(0, 82, 0, 22)
+        kb.Position = UDim2.new(1, -90, 0.5, -11)
+        kb.Text = tostring(Config[cfgKey])
+        kb.Font = Enum.Font.GothamBold
+        kb.TextSize = 10
+        kb.AutoButtonColor = false
+        kb.ZIndex = 6
+        kb.Parent = row
+        addCorner(kb, 6)
+        bindTheme(kb, "BackgroundColor3", "Card")
+        bindTheme(kb, "TextColor3", "AccentGlow")
+
+        UI.controlSync[cfgKey] = function()
+            kb.Text = tostring(Config[cfgKey])
+        end
+
+        trackConn(kb.MouseButton1Click:Connect(function()
+            State.rebindingKey = { key = cfgKey, btn = kb }
+            kb.Text = "Press key..."
+        end))
+    end
+    makeKeybindRow("Toggle UI", "KeyToggleUI")
+    makeKeybindRow("No-Clip", "KeyNoClip")
+    makeKeybindRow("Quick TP Best Rare", "KeyBestRare")
+    makeKeybindRow("Unload Hub", "KeyUnload")
+
+    makeSectionHeader(sp, "CONFIGURATION & UTILITIES")
+    local cfgRow = Instance.new("Frame")
+    cfgRow.Size = UDim2.new(1, -4, 0, 34)
+    cfgRow.BackgroundTransparency = 1
+    cfgRow.ZIndex = 5
+    cfgRow.Parent = sp
+
+    local saveBtn  = makeActionBtn(cfgRow, UDim2.new(0, 0, 0, 0),    UDim2.new(0.32, 0, 1, 0), "Green",   "💾 Save")
+    local copyBtn  = makeActionBtn(cfgRow, UDim2.new(0.34, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), "Neutral", "📋 Coords")
+    local resetBtn = makeActionBtn(cfgRow, UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), "Accent",  "↺ Reset")
+    saveBtn.TextSize, copyBtn.TextSize, resetBtn.TextSize = 11, 11, 11
+
+    trackConn(saveBtn.MouseButton1Click:Connect(function()
+        if saveConfig() then notify("SUCCESS", "CONFIG SAVED", CONFIG_FILE, false)
+        else notify("INFO", "CONFIG", "Saved in memory", false) end
+    end))
+    trackConn(copyBtn.MouseButton1Click:Connect(function()
+        local pos = getPlayerPos()
+        if not pos then return end
+        local fmt = string.format("%.1f, %.1f, %.1f", pos.X, pos.Y, pos.Z)
+        if typeof(setclipboard) == "function" then
+            pcall(setclipboard, fmt)
+            notify("SUCCESS", "COORDS COPIED", fmt, false)
+        else
+            notify("INFO", "CURRENT COORDS", fmt, false)
+        end
+    end))
+    trackConn(resetBtn.MouseButton1Click:Connect(function()
+        Farm.stop(true)
+        Config = deepCopy(DefaultConfig)
+        restoreNoClipCollisions()
+        applyTheme(Config.ThemeName, true)
+        applyGlassAlpha()
+        applyUIScale()
+        applySidebarMode()
+        applyLightingSettings()
+        applyFpsBoost(false)
+        applyCameraFOV()
+        applyWalkSpeed()
+        if UI.refreshAllVehicles then UI.refreshAllVehicles() end
+        if UI.refreshPlayerESP then UI.refreshPlayerESP() end
+        for _, syncFn in pairs(UI.controlSync) do syncFn() end
+        saveConfig()
+        notify("SUCCESS", "SETTINGS RESET", "Restored all defaults", false)
+    end))
+end
+
+--// ==========================================
+--// UPGRADED COMMAND CENTER (CTRL + K + KEYBOARD NAV)
+--// ==========================================
+do
+    local overlay = Instance.new("Frame")
+    overlay.Size = UDim2.new(1, 0, 1, 0)
+    overlay.BackgroundColor3 = Color3.new(0, 0, 0)
+    overlay.BackgroundTransparency = 0.45
+    overlay.Visible = false
+    overlay.ZIndex = 70
+    overlay.Parent = screenGui
+
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, 440, 0, 320)
+    box.Position = UDim2.new(0.5, -220, 0.5, -160)
+    box.ZIndex = 71
+    box.Parent = overlay
+    addCorner(box, 12)
+    bindTheme(box, "BackgroundColor3", "Bg")
+    bindTheme(addStroke(box, Theme.Accent, 1.5, 0.15), "Color", "Accent")
+
+    local boxScale = Instance.new("UIScale", box)
+    boxScale.Scale = 1
+
+    local input = Instance.new("TextBox")
+    input.Size = UDim2.new(1, -20, 0, 36)
+    input.Position = UDim2.new(0, 10, 0, 10)
+    input.PlaceholderText = "Search commands, locations, tabs... (↑/↓ + Enter)"
+    input.PlaceholderColor3 = Theme.TextMuted
+    input.Text = ""
+    input.TextColor3 = Theme.TextPrimary
+    input.Font = Enum.Font.GothamSemibold
+    input.TextSize = 12
+    input.TextXAlignment = Enum.TextXAlignment.Left
+    input.ClearTextOnFocus = false
+    input.ZIndex = 72
+    input.Parent = box
+    addCorner(input, 8)
+    bindTheme(input, "BackgroundColor3", "InputBg")
+    Instance.new("UIPadding", input).PaddingLeft = UDim.new(0, 10)
+
+    local list = Instance.new("ScrollingFrame")
+    list.Size = UDim2.new(1, -20, 1, -58)
+    list.Position = UDim2.new(0, 10, 0, 52)
+    list.BackgroundTransparency = 1
+    list.BorderSizePixel = 0
+    list.CanvasSize = UDim2.new(0, 0, 0, 0)
+    list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    list.ScrollBarThickness = 3
+    list.ZIndex = 72
+    list.Parent = box
+    bindTheme(list, "ScrollBarImageColor3", "Accent")
+    Instance.new("UIListLayout", list).Padding = UDim.new(0, 4)
+
+    local filteredCmds = {}
+    local paletteButtons = {}
+    local selectedIdx = 1
+
+    local function buildCommands()
+        local cmds = {
+            { name = "▶ Start Auto Rarest Farm", fn = function() setMenuOpen(true); UI.switchTab("FARM"); Farm.start(false) end },
+            { name = "🛑 STOP Auto Rarest Farm", fn = function() Farm.stop(false) end },
+            { name = "💎 TP to Best Rare Car", fn = function() local b = findBestRareCar(false); if b then safeTeleport(b:GetPivot().Position, true) end end },
+            { name = "🔄 Server Hop (Random)", fn = function() serverHop(false) end },
+            { name = "🌙 Server Hop (Low-Pop)", fn = function() serverHop(true) end },
+            { name = "↩ Rejoin Current Server", fn = rejoinServer },
+            { name = "🏠 Open Dashboard", fn = function() setMenuOpen(true); UI.switchTab("HOME") end },
+            { name = "🤖 Open Auto Farm", fn = function() setMenuOpen(true); UI.switchTab("FARM") end },
+            { name = "🚀 Open Teleports", fn = function() setMenuOpen(true); UI.switchTab("TP") end },
+            { name = "🚙 Open Live Cars", fn = function() setMenuOpen(true); UI.switchTab("CARS") end },
+            { name = "👁 Open ESP & Alerts", fn = function() setMenuOpen(true); UI.switchTab("ESP") end },
+            { name = "📋 Open Activity Center", fn = function() setMenuOpen(true); UI.switchTab("ACT") end },
+            { name = "⚙ Open Settings", fn = function() setMenuOpen(true); UI.switchTab("SET") end },
+        }
+        for _, locName in ipairs(orderedLocs) do
+            table.insert(cmds, { name = "📍 TP: " .. locName, fn = function() safeTeleport(locations[locName], false) end })
+        end
+        return cmds
+    end
+
+    local function updatePaletteSelection()
+        for idx, btn in ipairs(paletteButtons) do
+            if btn and btn.Parent then
+                btn.BackgroundColor3 = (idx == selectedIdx) and Theme.AccentDark or Theme.Card
+            end
+        end
+    end
+
+    local function renderPalette()
+        for _, c in ipairs(list:GetChildren()) do
+            if c:IsA("TextButton") then c:Destroy() end
+        end
+        table.clear(filteredCmds)
+        table.clear(paletteButtons)
+
+        local q = input.Text:lower()
+        for _, cmd in ipairs(buildCommands()) do
+            if q == "" or cmd.name:lower():find(q, 1, true) then
+                table.insert(filteredCmds, cmd)
+            end
+        end
+        if selectedIdx > #filteredCmds then selectedIdx = 1 end
+        if selectedIdx < 1 then selectedIdx = math.max(1, #filteredCmds) end
+
+        for idx, cmd in ipairs(filteredCmds) do
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -4, 0, 30)
+            b.Text = "   " .. cmd.name
+            b.TextColor3 = Theme.TextPrimary
+            b.Font = Enum.Font.GothamMedium
+            b.TextSize = 12
+            b.TextXAlignment = Enum.TextXAlignment.Left
+            b.AutoButtonColor = false
+            b.BackgroundColor3 = (idx == selectedIdx) and Theme.AccentDark or Theme.Card
+            b.ZIndex = 73
+            b.Parent = list
+            addCorner(b, 7)
+            paletteButtons[idx] = b
+
+            b.MouseEnter:Connect(function()
+                selectedIdx = idx
+                updatePaletteSelection()
+            end)
+            b.MouseButton1Click:Connect(function()
+                overlay.Visible = false
+                recordRecentFeature(cmd.name)
+                cmd.fn()
+            end)
+        end
+    end
+
+    trackConn(input:GetPropertyChangedSignal("Text"):Connect(function()
+        selectedIdx = 1
+        renderPalette()
+    end))
+
+    UI.paletteHandleKey = function(keyCode)
+        if not overlay.Visible then return false end
+        if keyCode == Enum.KeyCode.Down then
+            selectedIdx = (selectedIdx % math.max(1, #filteredCmds)) + 1
+            updatePaletteSelection()
+            return true
+        elseif keyCode == Enum.KeyCode.Up then
+            selectedIdx = ((selectedIdx - 2) % math.max(1, #filteredCmds)) + 1
+            updatePaletteSelection()
+            return true
+        elseif keyCode == Enum.KeyCode.Return then
+            local cmd = filteredCmds[selectedIdx]
+            overlay.Visible = false
+            if cmd then
+                recordRecentFeature(cmd.name)
+                cmd.fn()
+            end
+            return true
+        end
+        return false
+    end
+
+    UI.toggleCommandPalette = function()
+        overlay.Visible = not overlay.Visible
+        if overlay.Visible then
+            boxScale.Scale = 0.94
+            tween(boxScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+            input.Text = ""
+            selectedIdx = 1
+            renderPalette()
+            input:CaptureFocus()
+        end
+    end
+    UI.closeCommandPalette = function() overlay.Visible = false end
+end
+
+--// ==========================================
+--// PLAYER & VEHICLE ESP (LEAK-FREE + LIGHTWEIGHT DISTANCE)
+--// ==========================================
+local function clearPlayerESP(plr)
+    State.playerEspGen[plr] = (State.playerEspGen[plr] or 0) + 1
+    local char = plr.Character
+    if not char then return end
+    local hl = char:FindFirstChild("PlayerESP_Highlight")
+    if hl then hl:Destroy() end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local bill = hrp:FindFirstChild("PlayerESP_Name")
+        if bill then bill:Destroy() end
+    end
+end
+
+local function createPlayerESP(character, plr)
+    if not Config.PlayerESP or not State.running or not character or plr == player then return end
+    local gen = (State.playerEspGen[plr] or 0) + 1
+    State.playerEspGen[plr] = gen
+
+    local hrp = character:WaitForChild("HumanoidRootPart", 5)
+    if not hrp or not State.running or not Config.PlayerESP or State.playerEspGen[plr] ~= gen then return end
+
+    local oldHl = character:FindFirstChild("PlayerESP_Highlight")
+    if oldHl then oldHl:Destroy() end
+    local oldBill = hrp:FindFirstChild("PlayerESP_Name")
+    if oldBill then oldBill:Destroy() end
+
+    local hl = Instance.new("Highlight")
+    hl.Name = "PlayerESP_Highlight"
+    hl.FillColor = Theme.Accent
+    hl.FillTransparency = 0.6
+    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+    hl.OutlineTransparency = 0.2
+    hl.Parent = character
+
+    local bill = Instance.new("BillboardGui")
+    bill.Name = "PlayerESP_Name"
+    bill.Size = UDim2.new(0, 160, 0, 50)
+    bill.StudsOffset = Vector3.new(0, 5, 0)
+    bill.AlwaysOnTop = true
+    bill.Parent = hrp
+
+    local text = Instance.new("TextLabel")
+    text.Size = UDim2.new(1, 0, 1, 0)
+    text.BackgroundTransparency = 1
+    text.TextColor3 = Color3.fromRGB(255, 255, 255)
+    text.TextStrokeTransparency = 0.3
+    text.TextScaled = true
+    text.Font = Enum.Font.GothamSemibold
+    text.RichText = true
+    text.Parent = bill
+
+    task.spawn(function()
+        while State.running and Config.PlayerESP and State.playerEspGen[plr] == gen and text.Parent and character.Parent do
+            local data = plr:FindFirstChild("PlayerData")
+            local status = data and data:FindFirstChild("Status")
+            local money = status and status:FindFirstChild("Money")
+            local gold = status and status:FindFirstChild("Gold")
+            local hex = colorToHex(Theme.AccentGlow)
+            text.Text = plr.Name .. "\n<font color='" .. hex .. "'>€" .. formatNumber(money and money.Value or 0) .. " / " .. formatNumber(gold and gold.Value or 0) .. "G</font>"
+            task.wait(1)
+        end
+    end)
+end
+
+local function refreshPlayerESP()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player then
+            if Config.PlayerESP and plr.Character then task.spawn(createPlayerESP, plr.Character, plr)
+            else clearPlayerESP(plr) end
+        end
+    end
+end
+UI.refreshPlayerESP = refreshPlayerESP
+
+UI.recolorPlayerESP = function()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player and plr.Character then
+            local hl = plr.Character:FindFirstChild("PlayerESP_Highlight")
+            if hl then hl.FillColor = Theme.Accent end
+        end
+    end
+end
+
+local function unhookPlayer(plr)
+    if State.playerConns[plr] then
+        for _, conn in ipairs(State.playerConns[plr]) do conn:Disconnect() end
+        State.playerConns[plr] = nil
+    end
+    clearPlayerESP(plr)
+    State.playerEspGen[plr] = nil
+end
+
+local function hookPlayer(plr)
+    if plr == player or State.playerConns[plr] then return end
+    if plr.Character then task.spawn(createPlayerESP, plr.Character, plr) end
+    State.playerConns[plr] = {
+        plr.CharacterAdded:Connect(function(char) createPlayerESP(char, plr) end),
+    }
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do hookPlayer(plr) end
+trackConn(Players.PlayerAdded:Connect(hookPlayer))
+trackConn(Players.PlayerRemoving:Connect(unhookPlayer))
+
+local function clearCarBeam(car)
+    local entry = State.activeBeams[car]
+    if entry then
+        if entry.beam and entry.beam.Parent then entry.beam:Destroy() end
+        if entry.a0 and entry.a0.Parent then entry.a0:Destroy() end
+        if entry.a1 and entry.a1.Parent then entry.a1:Destroy() end
+        State.activeBeams[car] = nil
+        return
+    end
+    local beam = car and car:FindFirstChild("RareCarBeam")
+    if beam then
+        if beam.Attachment0 and beam.Attachment0.Parent then beam.Attachment0:Destroy() end
+        if beam.Attachment1 and beam.Attachment1.Parent then beam.Attachment1:Destroy() end
+        beam:Destroy()
+    end
+end
+
+local function clearAllBeams()
+    for car in pairs(State.activeBeams) do clearCarBeam(car) end
+    table.clear(State.activeBeams)
+end
+trackConn(player.CharacterRemoving:Connect(clearAllBeams))
+
+UI.createBeamToCar = function(car, color)
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp or not car then return end
+    local carPart = (car:IsA("Model") and car.PrimaryPart) or car:FindFirstChildWhichIsA("BasePart", true)
+    if not carPart then return end
+
+    clearCarBeam(car)
+
+    local a0 = Instance.new("Attachment")
+    a0.Name = "RareBeam_PlayerAttachment"
+    a0.Parent = hrp
+
+    local a1 = Instance.new("Attachment")
+    a1.Name = "RareBeam_CarAttachment"
+    a1.Parent = carPart
+
+    local beam = Instance.new("Beam")
+    beam.Name = "RareCarBeam"
+    beam.Attachment0 = a0
+    beam.Attachment1 = a1
+    beam.FaceCamera = true
+    beam.Width0 = 0.65
+    beam.Width1 = 0.65
+    beam.LightEmission = 1
+    beam.Brightness = 10
+    beam.Color = ColorSequence.new(color)
+    beam.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.05),
+        NumberSequenceKeypoint.new(0.5, 0.25),
+        NumberSequenceKeypoint.new(1, 0.05),
+    })
+    beam.Parent = car
+
+    local entry = { beam = beam, a0 = a0, a1 = a1 }
+    State.activeBeams[car] = entry
+    task.delay(30, function()
+        if State.activeBeams[car] == entry then clearCarBeam(car) end
+    end)
+end
+
+local function clearVehicleESP(v)
+    local hl = v:FindFirstChild("ESPHighlight")
+    if hl then hl:Destroy() end
+    local bill = v:FindFirstChild("ESPGui")
+    if bill then bill:Destroy() end
+    clearCarBeam(v)
+end
+
+local function updateVehicleESP(v)
+    if not State.running or not v or not v.Parent then return end
+    if not isAllowedCar(v) then
+        clearVehicleESP(v)
+        return
+    end
+
+    local info, rawName = lookupCar(v)
+    local chance = tonumber(v:GetAttribute("SpawnChance"))
+    local isRare = chance ~= nil and chance <= Config.AcceptedRate
+
+    if isRare and not State.notifiedVehicles[v] then
+        State.notifiedVehicles[v] = true
+        State.raresDiscoveredCount += 1
+        local rName = info and info.real or rawName
+        table.insert(State.discoveredRares, 1, rName .. " (" .. tostring(chance) .. "%)")
+        if #State.discoveredRares > 5 then table.remove(State.discoveredRares) end
+        if UI.refreshDiscoveredRares then UI.refreshDiscoveredRares() end
+        if UI.refreshFarmDisplay then UI.refreshFarmDisplay() end
+
+        if Config.RareAlerts then
+            notify("RARE", "⚡ RARE VEHICLE DETECTED", rName .. "  •  " .. tostring(chance) .. "%", true)
+            UI.createBeamToCar(v, Theme.Accent)
+        end
+        triggerAutoTpIfBetter(v)
+    end
+
+    local hl = v:FindFirstChild("ESPHighlight")
+    if not hl then
+        hl = Instance.new("Highlight")
+        hl.Name = "ESPHighlight"
+        hl.Parent = v
+    end
+
+    if isRare then
+        hl.FillColor = Theme.Accent
+        hl.FillTransparency = 0.35
+        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+        hl.OutlineTransparency = 0
+    else
+        hl.FillColor = Color3.fromRGB(255, 255, 255)
+        hl.FillTransparency = 1
+        hl.OutlineTransparency = 0.85
+    end
+
+    local bill = v:FindFirstChild("ESPGui")
+    local lab
+    if not bill then
+        bill = Instance.new("BillboardGui")
+        bill.Name = "ESPGui"
+        bill.AlwaysOnTop = true
+        bill.Size = UDim2.new(0, 205, 0, 62)
+        bill.StudsOffset = Vector3.new(0, 5.5, 0)
+        bill.Parent = v
+
+        lab = Instance.new("TextLabel")
+        lab.Name = "TextLabel"
+        lab.BackgroundTransparency = 1
+        lab.Size = UDim2.new(1, 0, 1, 0)
+        lab.TextColor3 = Color3.new(1, 1, 1)
+        lab.TextStrokeTransparency = 0.2
+        lab.Font = Enum.Font.GothamBold
+        lab.RichText = true
+        lab.TextScaled = true
+        lab.Parent = bill
+    else
+        lab = bill:FindFirstChild("TextLabel")
+    end
+
+    if lab then
+        local color = isRare and colorToHex(Theme.AccentGlow) or "#94A3B8"
+        local displayName = info and info.real or rawName
+        local rateStr = chance and (tostring(chance) .. "%") or (info and info.spawn or "?")
+        local subParts = { rateStr }
+        if info then
+            if info.price then table.insert(subParts, info.price) end
+            if info.profit and info.profit ~= "N/A" then table.insert(subParts, info.profit) end
+            if info.drive then table.insert(subParts, info.drive) end
+        end
+        local baseSub = table.concat(subParts, " | ")
+        lab:SetAttribute("BaseHeader", "🚙 " .. displayName)
+        lab:SetAttribute("BaseSub", baseSub)
+        lab:SetAttribute("BaseColor", color)
+
+        if Config.EspDistance then
+            local myPos = getPlayerPos()
+            if myPos then
+                baseSub = baseSub .. " | " .. tostring(math.floor((myPos - v:GetPivot().Position).Magnitude)) .. "m"
+            end
+        end
+        lab.Text = "🚙 " .. displayName .. "\n<font color='" .. color .. "'>" .. baseSub .. "</font>"
+    end
+end
+
+--// Lightweight Distance-Only Updater (no lookupCar or Highlight churn)
+local function updateVehicleDistance(v, myPos)
+    local bill = v:FindFirstChild("ESPGui")
+    local lab = bill and bill:FindFirstChild("TextLabel")
+    if not lab then return end
+    local header = lab:GetAttribute("BaseHeader")
+    local baseSub = lab:GetAttribute("BaseSub")
+    local color = lab:GetAttribute("BaseColor")
+    if not header or not baseSub or not color then return end
+    local dist = math.floor((myPos - v:GetPivot().Position).Magnitude)
+    lab.Text = header .. "\n<font color='" .. color .. "'>" .. baseSub .. " | " .. tostring(dist) .. "m</font>"
+end
+
+local function refreshAllVehicles()
+    for _, v in ipairs(vehiclesFolder:GetChildren()) do updateVehicleESP(v) end
+    if UI.carsPage.Visible and UI.rebuildVehicleList then UI.rebuildVehicleList() end
+end
+UI.refreshAllVehicles = refreshAllVehicles
+
+--// Wire ESP Page Controls
+do
+    local ep = UI.espPage
+    makeStepperCard(ep, "Rare Threshold", "<= " .. Config.AcceptedRate .. "%", function()
+        Config.AcceptedRate = math.clamp(math.floor((Config.AcceptedRate - 0.5) * 10 + 0.5) / 10, 0.1, 50)
+        refreshAllVehicles()
+        return "<= " .. Config.AcceptedRate .. "%"
+    end, function()
+        Config.AcceptedRate = math.clamp(math.floor((Config.AcceptedRate + 0.5) * 10 + 0.5) / 10, 0.1, 50)
+        refreshAllVehicles()
+        return "<= " .. Config.AcceptedRate .. "%"
+    end, "AcceptedRate", function() return "<= " .. Config.AcceptedRate .. "%" end)
+
+    makeToggleCard(ep, "Junkyard Only", nil, Config.JunkyardOnly, function(v) Config.JunkyardOnly = v; refreshAllVehicles() end, nil, "JunkyardOnly")
+    makeToggleCard(ep, "Vehicle ESP", nil, Config.VehicleESP, function(v) Config.VehicleESP = v; refreshAllVehicles() end, nil, "VehicleESP")
+    makeToggleCard(ep, "ESP Distance", nil, Config.EspDistance, function(v) Config.EspDistance = v; refreshAllVehicles() end, nil, "EspDistance")
+    makeToggleCard(ep, "Player ESP", nil, Config.PlayerESP, function(v) Config.PlayerESP = v; refreshPlayerESP() end, nil, "PlayerESP")
+    makeToggleCard(ep, "Rare Alerts & Beams", nil, Config.RareAlerts, function(v) Config.RareAlerts = v; if not v then clearAllBeams() end end, nil, "RareAlerts")
+    makeToggleCard(ep, "Auto-TP Best Car", "Warp on foot when a best rare spawns", Config.AutoTpBest, function(v)
+        Config.AutoTpBest = v
+        if v then
+            local best = findBestRareCar(false)
+            if best then triggerAutoTpIfBetter(best) end
+        end
+    end, nil, "AutoTpBest")
+
+    local clearBeamsBtn = makeActionBtn(ep, UDim2.new(0, 0, 0, 0), UDim2.new(1, -4, 0, 34), "Accent", "🧹  CLEAR ACTIVE BEAMS")
+    trackConn(clearBeamsBtn.MouseButton1Click:Connect(function()
+        clearAllBeams()
+        notify("SUCCESS", "BEAMS CLEARED", "Removed all active beams", false)
+    end))
+end
+
+--// Hook Vehicles (with cache invalidation + debounced list rebuild)
+local function hookVehicle(v)
+    if State.vehicleConns[v] then return end
+    State.vehicleConns[v] = {
+        v:GetAttributeChangedSignal("SpawnChance"):Connect(function() updateVehicleESP(v) end),
+        v:GetAttributeChangedSignal("Owner"):Connect(function() updateVehicleESP(v) end),
+        v.ChildAdded:Connect(function(child)
+            if child:IsA("StringValue") or child:IsA("Model") or child:IsA("Configuration") or child:IsA("Folder") then
+                invalidateCarCache(v)
+                updateVehicleESP(v)
+            end
+        end),
+    }
+    updateVehicleESP(v)
+    if UI.scheduleVehicleListRebuild then UI.scheduleVehicleListRebuild() end
+end
+
+local function unhookVehicle(v)
+    if State.vehicleConns[v] then
+        for _, c in ipairs(State.vehicleConns[v]) do c:Disconnect() end
+        State.vehicleConns[v] = nil
+    end
+    clearCarBeam(v)
+    invalidateCarCache(v)
+    State.notifiedVehicles[v] = nil
+    if UI.scheduleVehicleListRebuild then UI.scheduleVehicleListRebuild() end
+end
+
+for _, v in ipairs(vehiclesFolder:GetChildren()) do hookVehicle(v) end
+trackConn(vehiclesFolder.ChildAdded:Connect(hookVehicle))
+trackConn(vehiclesFolder.ChildRemoved:Connect(unhookVehicle))
+
+--// Live Telemetry & FPS Graph Updater
+do
+    local cachedRespawnLabel = nil
+    local lastRespawnSearch = 0
+    local function getRespawnLabel()
+        if cachedRespawnLabel and cachedRespawnLabel.Parent then return cachedRespawnLabel end
+        local now = os.clock()
+        if now - lastRespawnSearch < 4 then return nil end
+        lastRespawnSearch = now
+        local resp = Workspace:FindFirstChild("JunkyardRespawn", true)
+        cachedRespawnLabel = resp and resp:FindFirstChildWhichIsA("TextLabel", true) or nil
+        return cachedRespawnLabel
+    end
+
+    task.spawn(function()
+        local tickCount = 0
+        while State.running do
+            tickCount += 1
+
+            local val = findMoney()
+            local goldStr = formatNumber(math.floor(val / 20000)) .. " G"
+            UI.sideGoldVal.Text = goldStr
+            UI.dashGold.Text = goldStr
+
+            local respawnStr = "--"
+            local txt = getRespawnLabel()
+            if txt then
+                local s = txt.Text:match("%d+")
+                if s then respawnStr = s end
+            end
+            UI.dashRespawn.Text = respawnStr .. "s"
+
+            local rareCount = 0
+            local myPos = (Config.EspDistance and tickCount % 3 == 0) and getPlayerPos() or nil
+            for _, v in ipairs(vehiclesFolder:GetChildren()) do
+                if isAllowedCar(v) then
+                    local c = tonumber(v:GetAttribute("SpawnChance"))
+                    if c and c <= Config.AcceptedRate then rareCount += 1 end
+                    if myPos then updateVehicleDistance(v, myPos) end
+                end
+            end
+
+            local pingVal, memVal = 0, 0
+            pcall(function() pingVal = Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+            pcall(function() memVal = Stats:GetTotalMemoryUsageMb() end)
+
+            local hex = colorToHex(Theme.AccentGlow)
+            UI.bannerLbl.Text = string.format(
+                "🕒 <font color='%s'><b>RESPAWN IN:</b></font> %ss   •   <font color='#22C55E'><b>RARE CARS:</b></font> %d   •   <b>%d FPS</b>",
+                hex, respawnStr, rareCount, State.fps
+            )
+            UI.pillRareBadge.Text = tostring(rareCount)
+            UI.pillRareBadge.TextColor3 = rareCount > 0 and Theme.Green or Theme.TextMuted
+            UI.dashRares.Text = tostring(rareCount)
+            UI.dashFound.Text = string.format("%d Rares • %d TPs", State.raresDiscoveredCount, State.teleportsUsedCount)
+
+            UI.sidePerfVal.Text = string.format("%d FPS • %.0f ms", State.fps, pingVal)
+            UI.sideStatsVal.Text = string.format("%d Rares • %d TPs", State.raresDiscoveredCount, State.teleportsUsedCount)
+
+            -- Update 12-bar FPS history graph every 1s
+            if tickCount % 2 == 0 and UI.fpsBars then
+                table.remove(State.fpsHistory, 1)
+                table.insert(State.fpsHistory, State.fps)
+                for i = 1, 12 do
+                    local bar = UI.fpsBars[i]
+                    local h = math.clamp(math.floor((State.fpsHistory[i] / 60) * 32), 4, 34)
+                    bar.Size = UDim2.new(0, 10, 0, h)
+                    bar.Position = UDim2.new(0, 10 + ((i - 1) * 15), 1, -(h + 6))
+                end
+            end
+
+            local elapsed = math.floor(os.clock() - startClock)
+            UI.sessionLbl.Text = string.format("<font color='#948AB6'>⏱ Session</font>\n<b>%02d:%02d</b>", math.floor(elapsed / 60), elapsed % 60)
+            UI.memLbl.Text = string.format("<font color='#948AB6'>🧠 Memory</font>\n<font color='#22C55E'><b>%.0f MB</b></font>", memVal)
+
+            task.wait(0.5)
+        end
+    end)
+end
+
+--// Apply Loaded Preferences
+applyTheme(Config.ThemeName, true)
+applyGlassAlpha()
+applyUIScale()
+applySidebarMode()
+if Config.Fullbright then applyLightingSettings() end
+if Config.FpsBoost then applyFpsBoost(true) end
+if Config.CameraFOV ~= 70 then applyCameraFOV() end
+if Config.WalkSpeed ~= 16 then applyWalkSpeed() end
+notify("SUCCESS", "QUANTUM HUB v5.0", "Loaded • Press Ctrl+K for Command Center", false)
+
+--// Auto-Resume Farm if Auto Execute was enabled before hop
+if Config.AutoExecute and Config.AutoFarmRunning then
+    UI.switchTab("FARM")
+    Farm.start(true)
+end
+
+--// Full Cleanup
+UI.cleanup = function()
+    if not State.running then return end
+    State.running = false
+    State.farm.active = false
+    State.farm.gen += 1
+    env.QuantumHub_V5_Cleanup = nil
+
+    for _, conn in ipairs(State.connections) do conn:Disconnect() end
+    table.clear(State.connections)
+
+    for v, conns in pairs(State.vehicleConns) do
+        for _, c in ipairs(conns) do c:Disconnect() end
+        clearVehicleESP(v)
+    end
+    table.clear(State.vehicleConns)
+    table.clear(State.carCache)
+
+    clearAllBeams()
+
+    for plr in pairs(State.playerConns) do unhookPlayer(plr) end
+    table.clear(State.playerConns)
+    table.clear(State.playerEspGen)
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        clearPlayerESP(plr)
+        local char = plr.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            for _, child in ipairs(hrp:GetChildren()) do
+                if child.Name == "RareBeam_PlayerAttachment" then child:Destroy() end
+            end
+        end
+    end
+
+    Config.NoClip = false
+    restoreNoClipCollisions()
+    table.clear(State.noClipParts)
+    Config.Fullbright = false
+    Config.FpsBoost = false
+    applyFpsBoost(false)
+    applyLightingSettings()
+
+    local cam = Workspace.CurrentCamera
+    if cam then cam.FieldOfView = 70 end
+
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = 16 end
+
+    if screenGui and screenGui.Parent then screenGui:Destroy() end
+end
+env.QuantumHub_V5_Cleanup = UI.cleanup
+
+trackConn(UI.closeBtn.MouseButton1Click:Connect(UI.cleanup))
+
+--// Global Input, Palette Navigation & Keybind Manager
+trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not State.running then return end
+
+    if State.rebindingKey and input.UserInputType == Enum.UserInputType.Keyboard then
+        if input.KeyCode == Enum.KeyCode.Escape then
+            State.rebindingKey.btn.Text = tostring(Config[State.rebindingKey.key])
+            State.rebindingKey = nil
+            notify("INFO", "KEYBIND", "Rebind cancelled", false)
+            return
+        end
+        local keyName = input.KeyCode.Name
+        if keyName ~= "Unknown" then
+            Config[State.rebindingKey.key] = keyName
+            State.rebindingKey.btn.Text = keyName
+            State.rebindingKey = nil
+            saveConfig()
+            notify("SUCCESS", "KEYBIND UPDATED", "Bound to " .. keyName, false)
+        end
+        return
+    end
+
+    if input.KeyCode == Enum.KeyCode.Escape and UI.closeCommandPalette then
+        UI.closeCommandPalette()
+        return
+    end
+
+    if UI.paletteHandleKey and UI.paletteHandleKey(input.KeyCode) then
+        return
+    end
+
+    if gameProcessed then return end
+
+    if input.KeyCode == Enum.KeyCode.K and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+        if UI.toggleCommandPalette then UI.toggleCommandPalette() end
+        return
+    end
+
+    local keyName = input.KeyCode.Name
+    if keyName == Config.KeyUnload then
+        UI.cleanup()
+    elseif keyName == Config.KeyToggleUI then
+        setMenuOpen(not State.menuOpen)
+    elseif keyName == Config.KeyNoClip then
+        Config.NoClip = not Config.NoClip
+        if UI.setNoClipVisual then UI.setNoClipVisual(Config.NoClip) end
+        if not Config.NoClip then restoreNoClipCollisions() end
+        notify("INFO", "NO-CLIP", Config.NoClip and "Enabled" or "Disabled", false)
+    elseif keyName == Config.KeyBestRare then
+        local best = findBestRareCar(false)
+        if best then safeTeleport(best:GetPivot().Position, true)
+        else notify("INFO", "QUANTUM HUB", "No rare cars currently spawned", false) end
+    elseif input.UserInputType == Enum.UserInputType.MouseButton1
+        and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+        if mouse.Target then safeTeleport(mouse.Hit.Position, false) end
+    end
+end))
