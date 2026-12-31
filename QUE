@@ -1,0 +1,43 @@
+--// Put your raw script URL here so Auto Execute works for everyone out of the box
+local DEFAULT_LOADER_URL = "https://raw.githubusercontent.com/hunxwho/QuantumHub/main/FixItUp_v5.lua"
+
+local function getQueueOnTeleport()
+    return (typeof(queue_on_teleport) == "function" and queue_on_teleport)
+        or (typeof(queueteleport) == "function" and queueteleport)
+        or (syn and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+        or (fluxus and typeof(fluxus.queue_on_teleport) == "function" and fluxus.queue_on_teleport)
+        or nil
+end
+
+local function queueAutoExec()
+    if not Config.AutoExecute then return false end
+
+    local qot = getQueueOnTeleport()
+    if not qot then
+        notify("ERROR", "AUTO EXECUTE", "Your executor does not support queue_on_teleport.", false)
+        return false
+    end
+
+    local loaderUrl = (type(env.QuantumHub_LoaderUrl) == "string" and env.QuantumHub_LoaderUrl ~= "")
+        and env.QuantumHub_LoaderUrl
+        or DEFAULT_LOADER_URL
+
+    local payload
+    if type(env.QuantumHub_LoaderSource) == "string" and env.QuantumHub_LoaderSource ~= "" then
+        payload = 'if not game:IsLoaded() then game.Loaded:Wait() end\n' .. env.QuantumHub_LoaderSource
+    else
+        payload = string.format([[
+            if not game:IsLoaded() then game.Loaded:Wait() end
+            local env = (typeof(getgenv) == "function" and getgenv()) or _G
+            env.QuantumHub_LoaderUrl = %q
+            task.wait(1)
+            loadstring(game:HttpGet(%q))()
+        ]], loaderUrl, loaderUrl)
+    end
+
+    local ok = pcall(qot, payload)
+    if not ok then
+        notify("ERROR", "AUTO EXECUTE", "Failed to queue script for next server.", false)
+    end
+    return ok
+end
